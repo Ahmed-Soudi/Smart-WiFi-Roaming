@@ -23,7 +23,6 @@ scan_candidates() {
           age+0>45) next
 
       line=$0
-
       sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, "", line)
       sub(/[[:space:]]+\[.*/, "", line)
       sub(/[[:space:]]+$/, "", line)
@@ -59,6 +58,12 @@ saved_networks() {
   '
 }
 
+# Only Android's reported connection status confirms success.
+connected_to_target() {
+  cmd wifi status 2>/dev/null |
+    grep -Fq "Wifi is connected to \"$1\""
+}
+
 check_once() {
   [ -f "$CONF" ] || return
   . "$CONF"
@@ -67,7 +72,7 @@ check_once() {
     [ "$AUTO_RECONNECT" = 1 ] || return
 
   status=$(cmd wifi status 2>/dev/null)
-  echo "$status" | grep -q 'Wifi is enabled' || return
+  printf '%s\n' "$status" | grep -q 'Wifi is enabled' || return
 
   current=$(printf '%s\n' "$status" |
     sed -n 's/.*Wifi is connected to "\([^"]*\)".*/\1/p' |
@@ -84,6 +89,7 @@ check_once() {
     return
   fi
 
+  # STATE stores the LAST CONFIRMED SUCCESS, not the last attempt.
   now=$(date +%s)
   last=0
   [ -f "$STATE" ] && read -r last < "$STATE"
@@ -92,27 +98,41 @@ check_once() {
     ''|*[!0-9]*) last=0 ;;
   esac
 
-  [ $((now-last)) -ge "${COOLDOWN:-60}" ] || return
+  cooldown=${COOLDOWN:-60}
+
+  case "$cooldown" in
+    ''|*[!0-9]*) cooldown=60 ;;
+  esac
+
+  elapsed=$((now-last))
+
+  if [ "$elapsed" -lt "$cooldown" ]; then
+    remaining=$((cooldown-elapsed))
+    log "Cooldown active: ${remaining}s remaining since last CONFIRMED switch"
+    return
+  fi
 
   cmd wifi start-scan >/dev/null 2>&1
   sleep 4
 
   scan=$(scan_candidates)
+
   [ -n "$scan" ] || {
     log 'No fresh scan results'
     return
   }
 
   saved=$(saved_networks)
+
   [ -n "$saved" ] || {
     log 'No saved networks returned'
     return
   }
 
-  # Feed tagged rows through stdin rather than multiline awk -v.
-  # U = current network
-  # S = saved network
-  # C = scan candidate
+  # Tagged records prevent multiline awk argument errors.
+  # U = current SSID
+  # S = saved SSID and network ID
+  # C = candidate SSID and RSSI
 
   choice=$(
     {
@@ -145,7 +165,6 @@ check_once() {
       $1=="S" {
         if ($2!="" && $3 ~ /^[0-9]+$/)
           ids[$2]=$3
-
         next
       }
 
@@ -162,6 +181,7 @@ check_once() {
             br=rssi
           }
         }
+
         next
       }
 
@@ -190,24 +210,49 @@ check_once() {
       ;;
   esac
 
-  echo "$now" > "$STATE"
+  log "Attempting saved network '$target' (id=$id, scan RSSI=$rssi dBm; previous='$current')"
 
-  log "Connecting to saved '$target' (id=$id, scan RSSI=$rssi dBm; previous='$current')"
+  # Request a connection. This does NOT activate the cooldown.
+  helper_output=$(
+    CLASSPATH="$MODDIR/bin/classes.dex" \
+      app_process -Xhidden-api-policy:disabled \
+      /system/bin WifiConnect "$id" 2>&1
+  )
 
-  CLASSPATH="$MODDIR/bin/classes.dex" \
-    app_process -Xhidden-api-policy:disabled \
-    /system/bin WifiConnect "$id" 2>&1
+  helper_result=$?
 
-  sleep 5
+  [ -z "$helper_output" ] ||
+    log "WifiConnect: $helper_output"
 
-  newstatus=$(cmd wifi status 2>/dev/null)
+  [ "$helper_result" -eq 0 ] ||
+    log "WifiConnect returned exit code $helper_result; verifying actual Wi-Fi status"
 
-  if printf '%s\n' "$newstatus" |
-     grep -Fq "Wifi is connected to \"$target\""; then
-    log "SUCCESS: connected to '$target'"
-  else
-    log "NOT CONFIRMED: requested '$target'; inspect status/log"
-  fi
+  # Wait up to approximately 16 seconds for Android to connect.
+  # Only a confirmed connection counts as success.
+  probe=0
+
+  while [ "$probe" -lt 9 ]; do
+    if connected_to_target "$target"; then
+      success_time=$(date +%s)
+
+      # The cooldown begins HERE, after confirmed success.
+      if printf '%s\n' "$success_time" > "$STATE"; then
+        log "SUCCESS: connected to '$target'; ${cooldown}s cooldown starts now"
+      else
+        log "SUCCESS: connected to '$target', but failed to save cooldown timestamp"
+      fi
+
+      return 0
+    fi
+
+    probe=$((probe + 1))
+    [ "$probe" -lt 9 ] && sleep 2
+  done
+
+  # Failure: NEVER update the cooldown timestamp.
+  # The next scheduled check may retry.
+  log "FAILED / NOT CONFIRMED: '$target' not connected; NO cooldown started"
+  return 1
 }
 
 if [ "$1" = once ]; then

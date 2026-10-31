@@ -27,7 +27,8 @@ public final class BridgeProvider extends ContentProvider {
     }
 
     private static int validInterval(String value) {
-        if (value == null || !value.matches("[1-9][0-9]{1,2}")) {
+        if (value == null ||
+            !value.matches("[1-9][0-9]{1,2}")) {
             return -1;
         }
 
@@ -38,11 +39,23 @@ public final class BridgeProvider extends ContentProvider {
                seconds % 5 == 0 ? seconds : -1;
     }
 
+    private static int validCooldown(String value) {
+        if (value == null ||
+            !value.matches("(0|[1-9][0-9]{0,2})")) {
+            return -1;
+        }
+
+        int seconds = Integer.parseInt(value);
+
+        return seconds <= 300 &&
+               seconds % 5 == 0 ? seconds : -1;
+    }
+
     private static boolean validRequest(String value) {
         if (value == null) return false;
 
-        if ("CHECK".equals(value) || "LOG".equals(value))
-            return true;
+        if ("CHECK".equals(value) ||
+            "LOG".equals(value)) return true;
 
         if (value.matches(
                 "SET:(ENABLED|AUTO_RECONNECT):[01]"))
@@ -54,7 +67,14 @@ public final class BridgeProvider extends ContentProvider {
 
         if (value.startsWith("SET:INTERVAL:")) {
             return validInterval(
-                value.substring("SET:INTERVAL:".length())) > 0;
+                value.substring(
+                    "SET:INTERVAL:".length())) >= 0;
+        }
+
+        if (value.startsWith("SET:COOLDOWN:")) {
+            return validCooldown(
+                value.substring(
+                    "SET:COOLDOWN:".length())) >= 0;
         }
 
         return false;
@@ -62,7 +82,9 @@ public final class BridgeProvider extends ContentProvider {
 
     @Override
     public synchronized Bundle call(
-            String method, String arg, Bundle extras) {
+            String method,
+            String arg,
+            Bundle extras) {
 
         int caller = Binder.getCallingUid();
 
@@ -77,7 +99,6 @@ public final class BridgeProvider extends ContentProvider {
         if (!"read".equals(method) &&
             !"queue".equals(method) &&
             !fromRoot) {
-
             throw new SecurityException(
                 "Only module root may invoke " + method);
         }
@@ -87,26 +108,37 @@ public final class BridgeProvider extends ContentProvider {
 
         switch (method) {
             case "read":
-                result.putBoolean("ready",
+                result.putBoolean(
+                    "ready",
                     System.currentTimeMillis() -
                     p.getLong("published_at", 0) < 20000L);
 
-                result.putInt("ENABLED",
-                    p.getInt("ENABLED", 0));
+                result.putInt(
+                    "ENABLED",
+                    p.getInt("ENABLED", 1));
 
-                result.putInt("AUTO_RECONNECT",
-                    p.getInt("AUTO_RECONNECT", 0));
+                result.putInt(
+                    "AUTO_RECONNECT",
+                    p.getInt("AUTO_RECONNECT", 1));
 
-                result.putInt("THRESHOLD",
+                result.putInt(
+                    "THRESHOLD",
                     p.getInt("THRESHOLD", 60));
 
-                result.putInt("INTERVAL",
+                result.putInt(
+                    "INTERVAL",
                     p.getInt("INTERVAL", 30));
 
-                result.putString("log",
+                result.putInt(
+                    "COOLDOWN",
+                    p.getInt("COOLDOWN", 60));
+
+                result.putString(
+                    "log",
                     p.getString("log", ""));
 
-                result.putInt("log_revision",
+                result.putInt(
+                    "log_revision",
                     p.getInt("log_revision", 0));
 
                 return result;
@@ -117,25 +149,28 @@ public final class BridgeProvider extends ContentProvider {
                     return result;
                 }
 
-                String existing = p.getString("queue", "");
+                String existing =
+                    p.getString("queue", "");
 
                 if (existing.length() +
                     arg.length() + 1 > MAX_QUEUE) {
-
                     result.putBoolean("ok", false);
                     return result;
                 }
 
-                result.putBoolean("ok",
+                result.putBoolean(
+                    "ok",
                     p.edit()
-                        .putString("queue",
+                        .putString(
+                            "queue",
                             existing + arg + "\n")
                         .commit());
 
                 return result;
 
             case "take":
-                String queue = p.getString("queue", "");
+                String queue =
+                    p.getString("queue", "");
 
                 if (queue.isEmpty()) {
                     result.putString("command", "NONE");
@@ -146,7 +181,6 @@ public final class BridgeProvider extends ContentProvider {
 
                 if (split < 0) {
                     p.edit().remove("queue").commit();
-
                     result.putString("command", "NONE");
                     return result;
                 }
@@ -155,10 +189,10 @@ public final class BridgeProvider extends ContentProvider {
                     queue.substring(0, split);
 
                 if (!p.edit()
-                        .putString("queue",
+                        .putString(
+                            "queue",
                             queue.substring(split + 1))
                         .commit()) {
-
                     result.putString("command", "NONE");
                     return result;
                 }
@@ -167,48 +201,60 @@ public final class BridgeProvider extends ContentProvider {
                 return result;
 
             case "publish":
+                // ENABLED:AUTO_RECONNECT:THRESHOLD:
+                // INTERVAL:COOLDOWN
                 if (arg == null || !arg.matches(
-                        "[01]:[01]:(100|[1-9][0-9]?):[1-9][0-9]{1,2}")) {
-
+                    "[01]:[01]:(100|[1-9][0-9]?):[1-9][0-9]{1,2}:(0|[1-9][0-9]{0,2})")) {
                     result.putBoolean("ok", false);
                     return result;
                 }
 
                 String[] parts = arg.split(":");
-                int interval = validInterval(parts[3]);
 
-                if (interval < 0) {
+                int interval = validInterval(parts[3]);
+                int cooldown = validCooldown(parts[4]);
+
+                if (interval < 0 || cooldown < 0) {
                     result.putBoolean("ok", false);
                     return result;
                 }
 
-                result.putBoolean("ok",
+                result.putBoolean(
+                    "ok",
                     p.edit()
-                        .putInt("ENABLED",
+                        .putInt(
+                            "ENABLED",
                             Integer.parseInt(parts[0]))
-                        .putInt("AUTO_RECONNECT",
+                        .putInt(
+                            "AUTO_RECONNECT",
                             Integer.parseInt(parts[1]))
-                        .putInt("THRESHOLD",
+                        .putInt(
+                            "THRESHOLD",
                             Integer.parseInt(parts[2]))
                         .putInt("INTERVAL", interval)
-                        .putLong("published_at",
+                        .putInt("COOLDOWN", cooldown)
+                        .putLong(
+                            "published_at",
                             System.currentTimeMillis())
                         .commit());
 
                 return result;
 
             case "report":
-                String report = arg == null ? "" : arg;
+                String report =
+                    arg == null ? "" : arg;
 
                 if (report.length() > 12000) {
                     report = report.substring(
                         report.length() - 12000);
                 }
 
-                result.putBoolean("ok",
+                result.putBoolean(
+                    "ok",
                     p.edit()
                         .putString("log", report)
-                        .putInt("log_revision",
+                        .putInt(
+                            "log_revision",
                             p.getInt("log_revision", 0) + 1)
                         .commit());
 
@@ -222,10 +268,11 @@ public final class BridgeProvider extends ContentProvider {
 
     @Override
     public Cursor query(
-            Uri uri, String[] projection,
-            String selection, String[] selectionArgs,
+            Uri uri,
+            String[] projection,
+            String selection,
+            String[] selectionArgs,
             String sortOrder) {
-
         throw new UnsupportedOperationException();
     }
 
@@ -235,23 +282,26 @@ public final class BridgeProvider extends ContentProvider {
     }
 
     @Override
-    public Uri insert(Uri uri, ContentValues values) {
+    public Uri insert(
+            Uri uri,
+            ContentValues values) {
         throw new UnsupportedOperationException();
     }
 
     @Override
     public int delete(
-            Uri uri, String selection,
+            Uri uri,
+            String selection,
             String[] selectionArgs) {
-
         throw new UnsupportedOperationException();
     }
 
     @Override
     public int update(
-            Uri uri, ContentValues values,
-            String selection, String[] selectionArgs) {
-
+            Uri uri,
+            ContentValues values,
+            String selection,
+            String[] selectionArgs) {
         throw new UnsupportedOperationException();
     }
 }

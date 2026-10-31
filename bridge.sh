@@ -24,7 +24,7 @@ publish() {
   . "$CONF"
 
   call_bridge publish \
-    --arg "${ENABLED:-0}:${AUTO_RECONNECT:-0}:${THRESHOLD:-60}:${INTERVAL:-30}" \
+    --arg "${ENABLED:-1}:${AUTO_RECONNECT:-1}:${THRESHOLD:-60}:${INTERVAL:-30}:${COOLDOWN:-60}" \
     >/dev/null
 }
 
@@ -55,6 +55,17 @@ set_config() {
       esac
 
       [ "$value" -ge 10 ] &&
+        [ "$value" -le 300 ] || return 1
+
+      [ $((value % 5)) -eq 0 ] || return 1
+      ;;
+
+    COOLDOWN)
+      case "$value" in
+        ''|*[!0-9]*) return 1 ;;
+      esac
+
+      [ "$value" -ge 0 ] &&
         [ "$value" -le 300 ] || return 1
 
       [ $((value % 5)) -eq 0 ] || return 1
