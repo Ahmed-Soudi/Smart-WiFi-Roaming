@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+def signingStore = System.getenv('ROAM_SIGNING_STORE')
+def signingPassword = System.getenv('ROAM_SIGNING_PASSWORD')
+def signingAlias = System.getenv('ROAM_SIGNING_ALIAS')
+def signingKeyPassword = System.getenv('ROAM_SIGNING_KEY_PASSWORD')
+def signingReady = signingStore && signingPassword && signingAlias && signingKeyPassword
+
+android {
+    namespace 'com.soudi.wifiroam'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.soudi.wifiroam'
+        minSdk 26
+        targetSdk 28
+        versionCode 4
+        versionName '0.4'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        release {
+            if (signingReady) {
+                storeFile file(signingStore)
+                storeType 'pkcs12'
+                storePassword signingPassword
+                keyAlias signingAlias
+                keyPassword signingKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+
+            if (signingReady) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
