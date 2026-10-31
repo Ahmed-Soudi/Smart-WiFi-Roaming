@@ -1,28 +1,28 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming: module + rootless companion app'
+ui_print '- Smart Wi-Fi Roaming Trial 7: clean-install package'
 
 APK="$MODPATH/manager.apk"
-[ -s "$APK" ] || abort '! manager.apk missing from the installation ZIP'
+DEX="$MODPATH/bin/classes.dex"
 
-mkdir -p "$MODPATH/bin"
+# Every required component must come from THIS ZIP.
+# Do not use files from any previous trial.
 
-if [ ! -s "$MODPATH/bin/classes.dex" ]; then
-  for source in \
-    /data/adb/modules/wifi_smart_roam/bin/classes.dex \
-    /data/local/tmp/wifi-roam-test/classes.dex; do
+[ -s "$APK" ] ||
+  abort '! manager.apk is missing from this ZIP'
 
-    if [ -s "$source" ]; then
-      cp "$source" "$MODPATH/bin/classes.dex" ||
-        abort '! Failed to preserve Wi-Fi helper'
-      break
-    fi
-  done
-fi
+[ -s "$DEX" ] ||
+  abort '! bin/classes.dex is missing from this ZIP'
 
-[ -s "$MODPATH/bin/classes.dex" ] ||
-  abort '! WifiConnect helper missing from Trial 1'
+[ -s "$MODPATH/roam.sh" ] ||
+  abort '! roam.sh is missing from this ZIP'
+
+[ -s "$MODPATH/bridge.sh" ] ||
+  abort '! bridge.sh is missing from this ZIP'
+
+[ -s "$MODPATH/install-app.sh" ] ||
+  abort '! install-app.sh is missing from this ZIP'
 
 CONF=/data/adb/wifi_smart_roam.conf
 
@@ -38,7 +38,7 @@ COOLDOWN=60
 MARGIN_DBM=10
 CFG
 
-  ui_print '- Created default config'
+  ui_print '- Created default roaming settings'
 else
   ui_print '- Preserved existing roaming settings'
 fi
@@ -50,15 +50,21 @@ set_perm "$MODPATH/bridge.sh" 0 0 0755
 set_perm "$MODPATH/install-app.sh" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
-set_perm "$MODPATH/bin/classes.dex" 0 0 0644
+set_perm "$DEX" 0 0 0644
 set_perm "$APK" 0 0 0644
 
+ui_print '- Built-in WifiConnect helper found'
+ui_print '- No previous trial is required'
+
+# Silent APK installation.
 if /system/bin/sh "$MODPATH/install-app.sh"; then
   rm -f "$MODPATH/.manager-install-pending"
-  ui_print '- Companion is installed without root permissions'
+
+  ui_print '- Companion installed silently without granting app root'
 else
   touch "$MODPATH/.manager-install-pending"
-  ui_print '! Companion install postponed; service will retry after reboot'
+
+  ui_print '! App installation will be retried after reboot'
 fi
 
-ui_print '- Reboot to activate the root module bridge.'
+ui_print '- Module installed. Reboot to activate Wi-Fi roaming.'

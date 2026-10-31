@@ -1,61 +1,51 @@
+
 # Smart Wi-Fi Roaming
 
-Combined Magisk / KernelSU Wi-Fi roaming module and Android companion app.
+One KernelSU/Magisk ZIP containing the roaming module, rootless Android companion APK, and a compiled WifiConnect helper.
 
-## Installation
+## Clean installation
 
-1. Build the project using GitHub Actions.
-2. Download the Smart-WiFi-Roaming-Install-ZIP artifact.
-3. Extract Smart-WiFi-Roaming.zip from the artifact.
-4. Install Smart-WiFi-Roaming.zip through KernelSU or Magisk.
-5. Reboot.
-6. Open Smart Wi-Fi Roaming from the Android launcher.
+1. Run the **Build Combined Module and Rootless APK** workflow in GitHub Actions.
+2. Download its artifact and extract **Smart-WiFi-Roaming.zip**.
+3. Install that ZIP using KernelSU or Magisk. Do not install the APK separately.
+4. Reboot and open the Smart Wi-Fi Roaming app.
+5. Enable roaming and set the desired signal threshold in the app.
 
-The companion app is installed silently by the module using
-pm install -r --user 0.
+No previous trial, `/data/local/tmp` helper, Termux command, PC signing key, or APK root permission is required.
 
-There is no separate APK installation step.
+The ZIP contains `bin/classes.dex`, built from `wifi-helper/WifiConnect.java` in GitHub Actions. The installer fails clearly if the DEX is missing, instead of relying on an old copy.
 
-## Configuration
+The `wifi_smart_roam` module starts its own privileged roaming daemon and command bridge. The companion uses Android IPC to request settings changes and checks. The app does not run `su`.
 
-Module ID: wifi_smart_roam
-Android package: com.soudi.wifiroam
-Configuration: /data/adb/wifi_smart_roam.conf
-Log: /data/adb/wifi_smart_roam.log
+The installer attempts `pm install -r --user 0` for the APK silently, with a fallback retry during boot if the package manager is not ready.
 
-Default scan interval: 30 seconds
-Default signal threshold: 60%
-Default cooldown: 60 seconds
+## Paths on device
 
-The module Action button opens the companion app.
+- Module: `/data/adb/modules/wifi_smart_roam/`
+- Compiled helper: `/data/adb/modules/wifi_smart_roam/bin/classes.dex`
+- Config: `/data/adb/wifi_smart_roam.conf`
+- Log: `/data/adb/wifi_smart_roam.log`
+- Package name: `com.soudi.wifiroam`
 
-## Existing helper dependency
+Defaults: roaming off, auto reconnect off, minimum candidate signal 60%, 30-second scan interval, 60-second cooldown, 10 dBm improvement.
 
-The Trial 1 module used a compiled WifiConnect helper that was
-not included in its source ZIP.
+Saved Wi-Fi network IDs are detected dynamically; the module does not store or require Wi-Fi passwords.
 
-The installer preserves it from the previously installed module
-or the original test directory.
+The low-level Wi-Fi Binder interface can vary by Android version or OEM, so connection behavior still needs on-device verification.
 
-A fresh installation without that helper is not yet supported.
+Only Samsung Galaxy M12 SM-M127F Android 13 has been targeted.
 
-## APK signing
+## Build and signing
 
-GitHub Actions builds a debug APK by default.
+The GitHub Actions workflow builds the Android APK and helper, and packages one installable module ZIP.
 
-To preserve APK update compatibility, configure:
+No locally stored signing key is required.
 
-APK_KEYSTORE_BASE64
-APK_KEYSTORE_PASSWORD
+A debug-signed APK can be used for a first installation. For update continuity, configure a persistent PKCS12 signing certificate through GitHub Actions secrets:
 
-The PKCS12 keystore must use the alias smart-wifi-roaming,
-with the same key password and store password.
+- `APK_KEYSTORE_BASE64`
+- `APK_KEYSTORE_PASSWORD`
 
-Store the signing information in GitHub Actions secrets.
-Never commit the private keystore to the public repository.
+Use the alias `smart-wifi-roaming`.
 
-## Compatibility
-
-Samsung Galaxy M12, SM-M127F, Android 13.
-
-Other devices have not been tested.
+A changed signing certificate can prevent an in-place Android APK update.

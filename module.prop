@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=0.6-combined-trial6
-versionCode=6
+version=0.7-combined-trial7
+versionCode=7
 author=OpenAI + device owner
-description=Saved-network roaming with a rootless Android companion and protected module command bridge.
+description=Self-contained Magisk/KernelSU roaming module with rootless companion and bundled Wi-Fi helper.
