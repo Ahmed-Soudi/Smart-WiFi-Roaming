@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=1.0-combined-trial10
-versionCode=10
+version=1.1-combined-trial11
+versionCode=11
 author=OpenAI + device owner
-description=Self-contained Magisk/KernelSU roaming with cooldown only after confirmed success and adjustable 0-300 second cooldown.
+description=Self-contained Magisk/KernelSU roaming with success-only cooldown and clearer app settings.
