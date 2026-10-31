@@ -1,4 +1,5 @@
-name: Build Combined Module and APK
+
+name: Build Combined Module and Rootless APK
 
 on:
   workflow_dispatch:
@@ -80,19 +81,16 @@ jobs:
             echo "ROAM_SIGNING_STORE=$RUNNER_TEMP/smart-wifi-roaming.p12" >> "$GITHUB_ENV"
             echo 'APK_VARIANT=Release' >> "$GITHUB_ENV"
 
-            echo 'Using persistent release signing certificate'
-
           elif [[ -z "$KEYSTORE_BASE64" && -z "$KEYSTORE_PASSWORD" ]]; then
             echo 'APK_VARIANT=Debug' >> "$GITHUB_ENV"
-
-            echo '::warning::Debug certificate may change between builds. Configure persistent signing for updates.'
+            echo '::warning::Debug signing certificate may change between builds.'
 
           else
-            echo '::error::Configure both signing secrets, or neither.'
+            echo '::error::Configure both signing secrets or neither.'
             exit 1
           fi
 
-      - name: Build companion APK
+      - name: Build rootless companion APK
         working-directory: android
         shell: bash
         env:
@@ -103,35 +101,43 @@ jobs:
           set -euo pipefail
           gradle --no-daemon --stacktrace ":app:assemble${APK_VARIANT}"
 
-      - name: Validate scripts and package combined ZIP
+      - name: Validate files and package one installation ZIP
         shell: bash
         run: |
           set -euo pipefail
 
-          for file in module.prop customize.sh service.sh action.sh roam.sh; do
+          for file in module.prop customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh; do
             test -s "$file"
           done
 
-          for script in customize.sh service.sh action.sh roam.sh; do
+          for script in customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh; do
             bash -n "$script"
           done
 
           grep -qx 'id=wifi_smart_roam' module.prop
+
+          if grep -RE 'ProcessBuilder\("su"\)|Runtime\.getRuntime\(\)\.exec\("su"' \
+              android/app/src/main/java/; then
+            echo 'Root execution must not exist in the companion APK.'
+            exit 1
+          fi
 
           APK="android/app/build/outputs/apk/${APK_VARIANT,,}/app-${APK_VARIANT,,}.apk"
           test -s "$APK"
 
           mkdir -p dist/module
 
-          cp module.prop customize.sh service.sh action.sh roam.sh README.md dist/module/
+          cp module.prop customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh README.md dist/module/
           cp "$APK" dist/module/manager.apk
 
-          chmod 755 dist/module/service.sh
-          chmod 755 dist/module/action.sh
-          chmod 755 dist/module/roam.sh
+          chmod 755 dist/module/service.sh \
+                    dist/module/action.sh \
+                    dist/module/roam.sh \
+                    dist/module/bridge.sh \
+                    dist/module/install-app.sh
 
           (cd dist/module && zip -q -9 ../Smart-WiFi-Roaming.zip \
-            module.prop customize.sh service.sh action.sh roam.sh README.md manager.apk)
+            module.prop customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh README.md manager.apk)
 
           unzip -t dist/Smart-WiFi-Roaming.zip
 
@@ -145,14 +151,17 @@ jobs:
                   'service.sh',
                   'action.sh',
                   'roam.sh',
+                  'bridge.sh',
+                  'install-app.sh',
                   'manager.apk'
               }
+
               assert required.issubset(z.namelist()), 'Missing module files'
 
               with z.open('manager.apk') as f:
-                  assert zipfile.is_zipfile(f), 'APK is invalid'
+                  assert zipfile.is_zipfile(f), 'Invalid APK archive'
 
-          print('Verified: combined module and APK ZIP')
+          print('Verified combined rootless companion installation ZIP')
           PY
 
       - name: Upload single installation artifact
