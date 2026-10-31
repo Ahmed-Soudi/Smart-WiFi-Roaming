@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=0.7-combined-trial7
-versionCode=7
+version=0.8-combined-trial8
+versionCode=8
 author=OpenAI + device owner
-description=Self-contained Magisk/KernelSU roaming module with rootless companion and bundled Wi-Fi helper.
+description=Self-contained Magisk/KernelSU roaming module with rootless app, configurable check interval, and Wi-Fi launcher icon.

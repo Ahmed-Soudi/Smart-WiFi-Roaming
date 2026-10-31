@@ -10,6 +10,7 @@ URI=content://com.soudi.wifiroam.bridge
 call_bridge() {
   method=$1
   shift
+
   /system/bin/content call --uri "$URI" \
     --method "$method" "$@" 2>/dev/null
 }
@@ -23,7 +24,7 @@ publish() {
   . "$CONF"
 
   call_bridge publish \
-    --arg "${ENABLED:-0}:${AUTO_RECONNECT:-0}:${THRESHOLD:-60}" \
+    --arg "${ENABLED:-0}:${AUTO_RECONNECT:-0}:${THRESHOLD:-60}:${INTERVAL:-30}" \
     >/dev/null
 }
 
@@ -31,16 +32,34 @@ set_config() {
   key=$1
   value=$2
 
-  case "$key:$value" in
-    ENABLED:0|ENABLED:1|AUTO_RECONNECT:0|AUTO_RECONNECT:1)
+  case "$key" in
+    ENABLED|AUTO_RECONNECT)
+      case "$value" in
+        0|1) ;;
+        *) return 1 ;;
+      esac
       ;;
-    THRESHOLD:*)
+
+    THRESHOLD)
       case "$value" in
         ''|*[!0-9]*) return 1 ;;
       esac
+
       [ "$value" -ge 1 ] &&
         [ "$value" -le 100 ] || return 1
       ;;
+
+    INTERVAL)
+      case "$value" in
+        ''|*[!0-9]*) return 1 ;;
+      esac
+
+      [ "$value" -ge 10 ] &&
+        [ "$value" -le 300 ] || return 1
+
+      [ $((value % 5)) -eq 0 ] || return 1
+      ;;
+
     *)
       return 1
       ;;
@@ -117,6 +136,7 @@ if [ "$1" = daemon ]; then
     publish
 
     i=0
+
     while [ "$i" -lt 10 ]; do
       answer=$(call_bridge take)
 
