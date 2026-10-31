@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 7: clean-install package'
+ui_print '- Smart Wi-Fi Roaming Trial 9: clean-install package'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
@@ -30,15 +30,15 @@ if [ ! -f "$CONF" ]; then
   umask 077
 
   cat > "$CONF" <<'CFG'
-ENABLED=0
-AUTO_RECONNECT=0
+ENABLED=1
+AUTO_RECONNECT=1
 THRESHOLD=60
 INTERVAL=30
 COOLDOWN=60
 MARGIN_DBM=10
 CFG
 
-  ui_print '- Created default roaming settings'
+  ui_print '- Created default settings: both automatic modes ON'
 else
   ui_print '- Preserved existing roaming settings'
 fi
@@ -59,11 +59,9 @@ ui_print '- No previous trial is required'
 # Silent APK installation.
 if /system/bin/sh "$MODPATH/install-app.sh"; then
   rm -f "$MODPATH/.manager-install-pending"
-
   ui_print '- Companion installed silently without granting app root'
 else
   touch "$MODPATH/.manager-install-pending"
-
   ui_print '! App installation will be retried after reboot'
 fi
 

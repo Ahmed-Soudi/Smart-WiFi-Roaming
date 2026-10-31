@@ -14,8 +14,11 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
-    private final Handler handler =
-        new Handler(Looper.getMainLooper());
+    private static final int MIN_INTERVAL = 10;
+    private static final int INTERVAL_STEP = 5;
+    private static final int MAX_INTERVAL = 300;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     private Switch roaming;
     private Switch reconnect;
@@ -30,17 +33,14 @@ public final class MainActivity extends Activity {
     private boolean draggingThreshold;
     private boolean draggingInterval;
     private boolean active;
+    private boolean connectedBefore;
+    private boolean userRequestedAction;
     private int seenLogRevision = -1;
-
-    private static final int MIN_INTERVAL = 10;
-    private static final int INTERVAL_STEP = 5;
-    private static final int MAX_INTERVAL = 300;
 
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
             if (!active) return;
-
             refresh();
             handler.postDelayed(this, 1500L);
         }
@@ -51,13 +51,8 @@ public final class MainActivity extends Activity {
     }
 
     private static int progressFromSeconds(int seconds) {
-        int safe = Math.max(
-            MIN_INTERVAL,
-            Math.min(MAX_INTERVAL, seconds));
-
-        return Math.round(
-            (safe - MIN_INTERVAL) /
-            (float) INTERVAL_STEP);
+        int safe = Math.max(MIN_INTERVAL, Math.min(MAX_INTERVAL, seconds));
+        return Math.round((safe - MIN_INTERVAL) / (float) INTERVAL_STEP);
     }
 
     @Override
@@ -79,7 +74,7 @@ public final class MainActivity extends Activity {
         root.addView(title);
 
         subtitle = new TextView(this);
-        subtitle.setText("Connecting to module bridge...");
+        subtitle.setText("Checking module connection...");
         root.addView(subtitle);
 
         roaming = new Switch(this);
@@ -92,8 +87,7 @@ public final class MainActivity extends Activity {
 
         thresholdLabel = new TextView(this);
         thresholdLabel.setTextSize(17);
-        thresholdLabel.setText(
-            "Minimum candidate signal: 60%");
+        thresholdLabel.setText("Minimum candidate signal: 60%");
         root.addView(thresholdLabel);
 
         threshold = new SeekBar(this);
@@ -103,126 +97,77 @@ public final class MainActivity extends Activity {
 
         intervalLabel = new TextView(this);
         intervalLabel.setTextSize(17);
-        intervalLabel.setText(
-            "Delay between checks: 30 seconds");
+        intervalLabel.setText("Delay between checks: 30 seconds");
         root.addView(intervalLabel);
 
         interval = new SeekBar(this);
-        interval.setMax(
-            (MAX_INTERVAL - MIN_INTERVAL) / INTERVAL_STEP);
+        interval.setMax((MAX_INTERVAL - MIN_INTERVAL) / INTERVAL_STEP);
         interval.setProgress(progressFromSeconds(30));
         root.addView(interval);
 
         TextView hint = new TextView(this);
-        hint.setText(
-            "10–300 seconds in 5-second steps. " +
-            "The delay starts after a check finishes. " +
-            "Switch cooldown: 60 seconds.");
+        hint.setText("10–300 seconds in 5-second steps. " +
+                "The delay starts after a check finishes. " +
+                "Switch cooldown: 60 seconds.");
         root.addView(hint);
 
         button(root, "Reload settings", this::refresh);
-
-        button(root, "Run one check now",
-            () -> enqueue("CHECK"));
-
-        button(root, "Show recent log",
-            () -> enqueue("LOG"));
+        button(root, "Run one check now", () -> enqueue("CHECK"));
+        button(root, "Show recent log", () -> enqueue("LOG"));
 
         output = new TextView(this);
         output.setTextIsSelectable(true);
-        output.setText("Waiting for module...");
+        output.setText("Loading settings...");
         root.addView(output);
 
-        roaming.setOnCheckedChangeListener(
-            (view, checked) -> {
-                if (!loading) {
-                    enqueue("SET:ENABLED:" +
-                        (checked ? "1" : "0"));
-                }
-            });
+        roaming.setOnCheckedChangeListener((view, checked) -> {
+            if (!loading) enqueue("SET:ENABLED:" + (checked ? "1" : "0"));
+        });
 
-        reconnect.setOnCheckedChangeListener(
-            (view, checked) -> {
-                if (!loading) {
-                    enqueue("SET:AUTO_RECONNECT:" +
-                        (checked ? "1" : "0"));
-                }
-            });
+        reconnect.setOnCheckedChangeListener((view, checked) -> {
+            if (!loading) enqueue("SET:AUTO_RECONNECT:" + (checked ? "1" : "0"));
+        });
 
-        threshold.setOnSeekBarChangeListener(
-            new SeekBar.OnSeekBarChangeListener() {
+        threshold.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                thresholdLabel.setText("Minimum candidate signal: " + (value + 1) + "%");
+            }
 
-                @Override
-                public void onProgressChanged(
-                        SeekBar bar, int value,
-                        boolean fromUser) {
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                draggingThreshold = true;
+            }
 
-                    thresholdLabel.setText(
-                        "Minimum candidate signal: " +
-                        (value + 1) + "%");
-                }
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                draggingThreshold = false;
+                if (!loading) enqueue("SET:THRESHOLD:" + (bar.getProgress() + 1));
+            }
+        });
 
-                @Override
-                public void onStartTrackingTouch(
-                        SeekBar bar) {
+        interval.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                intervalLabel.setText("Delay between checks: " +
+                        secondsFromProgress(progress) + " seconds");
+            }
 
-                    draggingThreshold = true;
-                }
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                draggingInterval = true;
+            }
 
-                @Override
-                public void onStopTrackingTouch(
-                        SeekBar bar) {
-
-                    draggingThreshold = false;
-
-                    if (!loading) {
-                        enqueue("SET:THRESHOLD:" +
-                            (bar.getProgress() + 1));
-                    }
-                }
-            });
-
-        interval.setOnSeekBarChangeListener(
-            new SeekBar.OnSeekBarChangeListener() {
-
-                @Override
-                public void onProgressChanged(
-                        SeekBar bar, int progress,
-                        boolean fromUser) {
-
-                    intervalLabel.setText(
-                        "Delay between checks: " +
-                        secondsFromProgress(progress) +
-                        " seconds");
-                }
-
-                @Override
-                public void onStartTrackingTouch(
-                        SeekBar bar) {
-
-                    draggingInterval = true;
-                }
-
-                @Override
-                public void onStopTrackingTouch(
-                        SeekBar bar) {
-
-                    draggingInterval = false;
-
-                    if (!loading) {
-                        enqueue("SET:INTERVAL:" +
-                            secondsFromProgress(
-                                bar.getProgress()));
-                    }
-                }
-            });
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                draggingInterval = false;
+                if (!loading) enqueue("SET:INTERVAL:" +
+                        secondsFromProgress(bar.getProgress()));
+            }
+        });
     }
 
-    private void button(
-            LinearLayout parent,
-            String title,
-            Runnable task) {
-
+    private void button(LinearLayout parent, String title, Runnable task) {
         Button button = new Button(this);
         button.setText(title);
         parent.addView(button);
@@ -230,29 +175,22 @@ public final class MainActivity extends Activity {
     }
 
     private void enqueue(String command) {
+        userRequestedAction = true;
+
         try {
-            Bundle response =
-                getContentResolver().call(
-                    BridgeProvider.URI,
-                    "queue",
-                    command,
-                    null);
+            Bundle response = getContentResolver().call(
+                    BridgeProvider.URI, "queue", command, null);
 
-            if (response == null ||
-                !response.getBoolean("ok", false)) {
-
-                output.setText(
-                    "The module request could not be queued.");
+            if (response == null || !response.getBoolean("ok", false)) {
+                output.setText("The module request could not be queued.");
                 return;
             }
 
-            output.setText(
-                "Queued: " + command +
-                "\nWaiting for the module to apply it...");
+            output.setText("Queued: " + command +
+                    "\nWaiting for the module to apply it...");
 
         } catch (Exception e) {
-            output.setText(
-                "Bridge error: " + e.getMessage());
+            output.setText("Bridge error: " + e.getMessage());
         }
     }
 
@@ -260,24 +198,18 @@ public final class MainActivity extends Activity {
         if (output == null) return;
 
         try {
-            Bundle state =
-                getContentResolver().call(
-                    BridgeProvider.URI,
-                    "read",
-                    null,
-                    null);
+            Bundle state = getContentResolver().call(
+                    BridgeProvider.URI, "read", null, null);
 
             if (state == null) {
-                throw new IllegalStateException(
-                    "No module bridge response");
+                throw new IllegalStateException("No module bridge response");
             }
 
-            boolean ready =
-                state.getBoolean("ready", false);
+            boolean ready = state.getBoolean("ready", false);
 
             subtitle.setText(ready
-                ? "Connected to root module (app has no root permission)"
-                : "Waiting for the root module service...");
+                    ? "Connected to root module (app has no root permission)"
+                    : "Root module service unavailable");
 
             roaming.setEnabled(ready);
             reconnect.setEnabled(ready);
@@ -288,47 +220,53 @@ public final class MainActivity extends Activity {
                 loading = true;
 
                 try {
-                    roaming.setChecked(
-                        state.getInt("ENABLED", 0) == 1);
-
-                    reconnect.setChecked(
-                        state.getInt("AUTO_RECONNECT", 0) == 1);
+                    roaming.setChecked(state.getInt("ENABLED", 1) == 1);
+                    reconnect.setChecked(state.getInt("AUTO_RECONNECT", 1) == 1);
 
                     if (!draggingThreshold) {
-                        int value = Math.max(
-                            1,
-                            Math.min(
-                                100,
+                        int value = Math.max(1, Math.min(100,
                                 state.getInt("THRESHOLD", 60)));
-
                         threshold.setProgress(value - 1);
                     }
 
                     if (!draggingInterval) {
-                        interval.setProgress(
-                            progressFromSeconds(
+                        interval.setProgress(progressFromSeconds(
                                 state.getInt("INTERVAL", 30)));
                     }
+
                 } finally {
                     loading = false;
                 }
+
+                if (!connectedBefore && !userRequestedAction) {
+                    output.setText("Settings synchronized with the root module.");
+                }
+
+                connectedBefore = true;
+
+            } else {
+                if (connectedBefore && !userRequestedAction) {
+                    output.setText("Module connection lost. Check the module service.");
+                } else if (!connectedBefore && !userRequestedAction) {
+                    output.setText("Module service is not responding yet.");
+                }
+
+                connectedBefore = false;
             }
 
-            int logRevision =
-                state.getInt("log_revision", 0);
+            int logRevision = state.getInt("log_revision", 0);
 
             if (seenLogRevision < 0) {
                 seenLogRevision = logRevision;
 
             } else if (logRevision != seenLogRevision) {
                 seenLogRevision = logRevision;
-
-                output.setText(
-                    state.getString("log", "(No output)"));
+                output.setText(state.getString("log", "(No output)"));
             }
 
         } catch (Exception e) {
             loading = false;
+            connectedBefore = false;
 
             subtitle.setText("Module bridge unavailable");
 
@@ -337,15 +275,13 @@ public final class MainActivity extends Activity {
             threshold.setEnabled(false);
             interval.setEnabled(false);
 
-            output.setText(
-                "Bridge error: " + e.getMessage());
+            output.setText("Bridge error: " + e.getMessage());
         }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-
         active = true;
         handler.removeCallbacks(ticker);
         handler.post(ticker);

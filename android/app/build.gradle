@@ -21,8 +21,8 @@ android {
         applicationId 'com.soudi.wifiroam'
         minSdk 26
         targetSdk 28
-        versionCode 8
-        versionName '0.8'
+        versionCode 9
+        versionName '0.9'
     }
 
     compileOptions {
@@ -45,7 +45,6 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-
             if (signingReady) {
                 signingConfig signingConfigs.release
             }
