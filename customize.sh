@@ -1,13 +1,12 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 9: clean-install package'
+ui_print '- Smart Wi-Fi Roaming Trial 12: early boot auto reconnect'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
 
-# Every required component must come from THIS ZIP.
-# Do not use files from any previous trial.
+# Every required component comes from this ZIP.
 
 [ -s "$APK" ] ||
   abort '! manager.apk is missing from this ZIP'
@@ -38,7 +37,7 @@ COOLDOWN=60
 MARGIN_DBM=10
 CFG
 
-  ui_print '- Created default settings: both automatic modes ON'
+  ui_print '- Created default settings: roaming and reconnect ON'
 else
   ui_print '- Preserved existing roaming settings'
 fi
@@ -56,13 +55,15 @@ set_perm "$APK" 0 0 0644
 ui_print '- Built-in WifiConnect helper found'
 ui_print '- No previous trial is required'
 
-# Silent APK installation.
 if /system/bin/sh "$MODPATH/install-app.sh"; then
   rm -f "$MODPATH/.manager-install-pending"
+
   ui_print '- Companion installed silently without granting app root'
 else
   touch "$MODPATH/.manager-install-pending"
+
   ui_print '! App installation will be retried after reboot'
 fi
 
+ui_print '- Wi-Fi daemon will start as soon as KernelSU starts its service'
 ui_print '- Module installed. Reboot to activate Wi-Fi roaming.'

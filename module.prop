@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=1.1-combined-trial11
-versionCode=11
+version=1.2-combined-trial12
+versionCode=12
 author=OpenAI + device owner
-description=Self-contained Magisk/KernelSU roaming with success-only cooldown and clearer app settings.
+description=Boot-time Wi-Fi reconnect without waiting for Android boot completion, preserving confirmed-success-only cooldown.

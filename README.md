@@ -1,65 +1,77 @@
 
 # Smart Wi-Fi Roaming
 
-One KernelSU/Magisk ZIP containing the root roaming service, rootless Android companion APK, and compiled WifiConnect helper.
+One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Android companion APK, and bundled Wi-Fi connection helper.
 
-No previous module, temporary helper, or separate APK installation is required.
+## Installation
 
-## Install
+1. Open **Build Combined Module and Rootless APK** in GitHub Actions.
+2. Download `Smart-WiFi-Roaming-Install-ZIP` and extract the inner `Smart-WiFi-Roaming.zip`.
+3. Install that ZIP using KernelSU or Magisk and reboot.
+4. Open the companion app. It does not need root permission.
 
-1. Run the combined build in GitHub Actions.
-2. Download the `Smart-WiFi-Roaming-Install-ZIP` artifact, then extract its inner `Smart-WiFi-Roaming.zip`.
-3. Install that inner ZIP through KernelSU or Magisk, then reboot.
-4. Open the companion app and adjust settings. The APK itself requires no root authorization.
+## Boot connection: Trial 12
 
-## Defaults for a new configuration
+The roaming daemon starts as soon as KernelSU executes `service.sh`.
+
+It does not wait for `sys.boot_completed`, companion installation, or the previous 15-second delay.
+
+The first check begins immediately, subject to Android's Wi-Fi services being available.
+
+During the first two minutes after module startup:
+
+- Wi-Fi enabled but disconnected: retry after 5 seconds.
+- Android still booting and Wi-Fi unavailable: check readiness after 3 seconds.
+- Wi-Fi already connected: use the normal check interval.
+
+After the startup period, the configured check interval applies.
+
+The module does not forcibly enable Wi-Fi if it has been switched off.
+
+Android initialization, saved-network availability, and first-unlock requirements may still delay actual connections.
+
+The companion bridge and fallback APK installation initialize independently after Android finishes booting.
+
+## Default configuration
 
 - Automatic roaming: ON (`ENABLED=1`)
 - Auto reconnect: ON (`AUTO_RECONNECT=1`)
 - Minimum candidate signal: 60% (`THRESHOLD=60`)
-- Delay between checks: 30 seconds (`INTERVAL=30`)
-- **Cooldown after confirmed successful switch: 60 seconds (`COOLDOWN=60`)**
-- Minimum candidate improvement: 10 dBm (`MARGIN_DBM=10`)
+- Check interval: 30 seconds (`INTERVAL=30`)
+- Cooldown after confirmed switch: 60 seconds (`COOLDOWN=60`)
+- Minimum signal improvement: 10 dBm (`MARGIN_DBM=10`)
 
-The app allows check intervals from 10 to 300 seconds in 5-second steps, and success-only cooldowns from **0 to 300 seconds**, also in 5-second steps. A cooldown of 0 disables the cooldown.
+The app supports check intervals of 10–300 seconds and cooldowns of 0–300 seconds, both in 5-second increments.
 
-### Important: when a cooldown starts
+Cooldown begins only after Android confirms connection to the target saved network.
 
-A cooldown begins **only after Android reports that the target saved Wi-Fi network is connected**.
+Failed or unconfirmed attempts never create a new cooldown.
 
-The module checks for up to approximately 16 seconds after requesting a connection.
+When the phone is disconnected, Auto reconnect ignores any previously recorded cooldown, including one from before a reboot.
 
-If the switch fails or cannot be confirmed, the module **does not write a new cooldown timestamp**. It can retry at the next scheduled check.
+The current configuration file is preserved during upgrades, including chosen thresholds and automatic-mode settings.
 
-A successful command invocation by itself is not considered a successful switch.
+## On-device files
 
-Scheduled checks during an active cooldown skip scanning. The check interval remains independent of the cooldown.
-
-A 30-second interval does not guarantee exactly 30 seconds between scans because scans and connection attempts also take time.
-
-The existing configuration `/data/adb/wifi_smart_roam.conf` is preserved during module updates. Fresh installs without that file receive the defaults above. In particular, existing 80% thresholds are preserved.
-
-## On-device paths
-
-- Root module: `/data/adb/modules/wifi_smart_roam/`
-- Compiled Wi-Fi helper: `/data/adb/modules/wifi_smart_roam/bin/classes.dex`
+- Module: `/data/adb/modules/wifi_smart_roam/`
+- Wi-Fi helper: `/data/adb/modules/wifi_smart_roam/bin/classes.dex`
 - Configuration: `/data/adb/wifi_smart_roam.conf`
-- Last **confirmed successful switch** timestamp: `/data/adb/wifi_smart_roam.last`
+- Last confirmed connection timestamp: `/data/adb/wifi_smart_roam.last`
 - Log: `/data/adb/wifi_smart_roam.log`
-- Android package: `com.soudi.wifiroam`
+- Companion package: `com.soudi.wifiroam`
 
-The module uses dynamically detected saved Wi-Fi network IDs. It does not store Wi-Fi passwords.
+## Compatibility
 
-Android's native auto-connection is separate from the module's Auto reconnect feature.
+Target: Samsung Galaxy M12 SM-M127F, Android 13.
 
-## Compatibility and signing
+Other Android versions and Wi-Fi Binder implementations have not been verified.
 
-Target: Samsung Galaxy M12 SM-M127F on Android 13.
+Successful connections depend on Android permitting the underlying Wi-Fi operation.
 
-Other Android versions and OEMs have not been tested; the low-level Wi-Fi Binder interface can vary.
+## Building and signing
 
-GitHub Actions builds the APK and helper and creates one combined installation ZIP.
+GitHub Actions builds the companion APK and Wi-Fi helper into one installable module ZIP.
 
-Debug signing works without a PC signing key but may change across build runners.
+A PC signing key is unnecessary.
 
-For durable APK upgrades, configure `APK_KEYSTORE_BASE64` and `APK_KEYSTORE_PASSWORD` repository secrets for a PKCS12 certificate with alias `smart-wifi-roaming`.
+Optional persistent signing secrets are `APK_KEYSTORE_BASE64` and `APK_KEYSTORE_PASSWORD`, with key alias `smart-wifi-roaming`.

@@ -23,6 +23,7 @@ scan_candidates() {
           age+0>45) next
 
       line=$0
+
       sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, "", line)
       sub(/[[:space:]]+\[.*/, "", line)
       sub(/[[:space:]]+$/, "", line)
@@ -58,10 +59,16 @@ saved_networks() {
   '
 }
 
-# Only Android's reported connection status confirms success.
+# Confirm the actual Android Wi-Fi connection.
 connected_to_target() {
   cmd wifi status 2>/dev/null |
     grep -Fq "Wifi is connected to \"$1\""
+}
+
+# Monotonic boot time avoids clock jumps after time sync.
+uptime_seconds() {
+  read -r up remaining < /proc/uptime
+  printf '%s\n' "${up%%.*}"
 }
 
 check_once() {
@@ -72,7 +79,9 @@ check_once() {
     [ "$AUTO_RECONNECT" = 1 ] || return
 
   status=$(cmd wifi status 2>/dev/null)
-  printf '%s\n' "$status" | grep -q 'Wifi is enabled' || return
+
+  printf '%s\n' "$status" |
+    grep -q 'Wifi is enabled' || return
 
   current=$(printf '%s\n' "$status" |
     sed -n 's/.*Wifi is connected to "\([^"]*\)".*/\1/p' |
@@ -81,37 +90,52 @@ check_once() {
   connected=0
   [ -n "$current" ] && connected=1
 
-  if [ "$connected" -eq 1 ] && [ "$ENABLED" != 1 ]; then
+  if [ "$connected" -eq 1 ] &&
+     [ "$ENABLED" != 1 ]; then
     return
   fi
 
-  if [ "$connected" -eq 0 ] && [ "$AUTO_RECONNECT" != 1 ]; then
+  if [ "$connected" -eq 0 ] &&
+     [ "$AUTO_RECONNECT" != 1 ]; then
     return
   fi
 
-  # STATE stores the LAST CONFIRMED SUCCESS, not the last attempt.
-  now=$(date +%s)
-  last=0
-  [ -f "$STATE" ] && read -r last < "$STATE"
+  # Cooldown prevents switching away from an existing
+  # connection. It NEVER blocks Auto reconnect when
+  # the phone is completely disconnected.
 
-  case "$last" in
-    ''|*[!0-9]*) last=0 ;;
-  esac
+  if [ "$connected" -eq 1 ]; then
+    now=$(date +%s)
+    last=0
 
-  cooldown=${COOLDOWN:-60}
+    [ -f "$STATE" ] &&
+      read -r last < "$STATE"
 
-  case "$cooldown" in
-    ''|*[!0-9]*) cooldown=60 ;;
-  esac
+    case "$last" in
+      ''|*[!0-9]*) last=0 ;;
+    esac
 
-  elapsed=$((now-last))
+    cooldown=${COOLDOWN:-60}
 
-  if [ "$elapsed" -lt "$cooldown" ]; then
-    remaining=$((cooldown-elapsed))
-    log "Cooldown active: ${remaining}s remaining since last CONFIRMED switch"
-    return
+    case "$cooldown" in
+      ''|*[!0-9]*) cooldown=60 ;;
+    esac
+
+    elapsed=$((now-last))
+
+    if [ "$elapsed" -ge 0 ] &&
+       [ "$elapsed" -lt "$cooldown" ]; then
+
+      remaining=$((cooldown-elapsed))
+
+      log "Cooldown active: ${remaining}s remaining since last CONFIRMED switch"
+      return
+    fi
+  else
+    cooldown=${COOLDOWN:-60}
   fi
 
+  # Scan immediately when the check is invoked.
   cmd wifi start-scan >/dev/null 2>&1
   sleep 4
 
@@ -125,14 +149,13 @@ check_once() {
   saved=$(saved_networks)
 
   [ -n "$saved" ] || {
-    log 'No saved networks returned'
+    log 'No saved networks returned (Wi-Fi may still be starting)'
     return
   }
 
-  # Tagged records prevent multiline awk argument errors.
-  # U = current SSID
-  # S = saved SSID and network ID
-  # C = candidate SSID and RSSI
+  # U = current network
+  # S = saved network
+  # C = scan candidate
 
   choice=$(
     {
@@ -212,7 +235,8 @@ check_once() {
 
   log "Attempting saved network '$target' (id=$id, scan RSSI=$rssi dBm; previous='$current')"
 
-  # Request a connection. This does NOT activate the cooldown.
+  # A connection request does NOT activate cooldown.
+
   helper_output=$(
     CLASSPATH="$MODDIR/bin/classes.dex" \
       app_process -Xhidden-api-policy:disabled \
@@ -227,15 +251,17 @@ check_once() {
   [ "$helper_result" -eq 0 ] ||
     log "WifiConnect returned exit code $helper_result; verifying actual Wi-Fi status"
 
-  # Wait up to approximately 16 seconds for Android to connect.
-  # Only a confirmed connection counts as success.
+  # Allow Android time to associate and authenticate.
+  # Only the actual reported connection confirms success.
+
   probe=0
 
   while [ "$probe" -lt 9 ]; do
     if connected_to_target "$target"; then
       success_time=$(date +%s)
 
-      # The cooldown begins HERE, after confirmed success.
+      # Record cooldown ONLY after confirmed success.
+
       if printf '%s\n' "$success_time" > "$STATE"; then
         log "SUCCESS: connected to '$target'; ${cooldown}s cooldown starts now"
       else
@@ -246,12 +272,13 @@ check_once() {
     fi
 
     probe=$((probe + 1))
+
     [ "$probe" -lt 9 ] && sleep 2
   done
 
-  # Failure: NEVER update the cooldown timestamp.
-  # The next scheduled check may retry.
+  # Failed connection: no new cooldown.
   log "FAILED / NOT CONFIRMED: '$target' not connected; NO cooldown started"
+
   return 1
 }
 
@@ -259,6 +286,10 @@ if [ "$1" = once ]; then
   check_once
 
 elif [ "$1" = daemon ]; then
+  log 'Roaming daemon started; first check runs immediately when Wi-Fi is ready'
+
+  startup_uptime=$(uptime_seconds)
+
   while true; do
     if mkdir "$LOCK" 2>/dev/null; then
       check_once
@@ -266,6 +297,39 @@ elif [ "$1" = daemon ]; then
     fi
 
     . "$CONF" 2>/dev/null
-    sleep "${INTERVAL:-30}"
+    sleep_seconds=${INTERVAL:-30}
+
+    # During the first two minutes after startup,
+    # retry quickly if Auto reconnect is enabled and
+    # the phone is still disconnected.
+    #
+    # Wi-Fi enabled but disconnected: retry after 5s.
+    # Android still booting: check readiness after 3s.
+    # Already connected: use normal configured interval.
+
+    up_now=$(uptime_seconds)
+
+    if [ "$AUTO_RECONNECT" = 1 ] &&
+       [ $((up_now-startup_uptime)) -lt 120 ]; then
+
+      status=$(cmd wifi status 2>/dev/null)
+
+      if printf '%s\n' "$status" |
+         grep -Fq 'Wifi is connected to "'; then
+
+        : # Connected: use the normal interval.
+
+      elif printf '%s\n' "$status" |
+           grep -q 'Wifi is enabled'; then
+
+        sleep_seconds=5
+
+      elif [ "$(getprop sys.boot_completed)" != 1 ]; then
+
+        sleep_seconds=3
+      fi
+    fi
+
+    sleep "$sleep_seconds"
   done
 fi
