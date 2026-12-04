@@ -58,7 +58,7 @@ public final class BridgeProvider extends ContentProvider {
             "LOG".equals(value)) return true;
 
         if (value.matches(
-                "SET:(ENABLED|AUTO_RECONNECT):[01]"))
+                "SET:(ENABLED|AUTO_RECONNECT|PAUSE_WHILE_CHARGING):[01]"))
             return true;
 
         if (value.matches(
@@ -133,6 +133,10 @@ public final class BridgeProvider extends ContentProvider {
                     "COOLDOWN",
                     p.getInt("COOLDOWN", 60));
 
+                result.putInt(
+                    "PAUSE_WHILE_CHARGING",
+                    p.getInt("PAUSE_WHILE_CHARGING", 1));
+
                 result.putString(
                     "log",
                     p.getString("log", ""));
@@ -202,9 +206,9 @@ public final class BridgeProvider extends ContentProvider {
 
             case "publish":
                 // ENABLED:AUTO_RECONNECT:THRESHOLD:
-                // INTERVAL:COOLDOWN
+                // INTERVAL:COOLDOWN:PAUSE_WHILE_CHARGING
                 if (arg == null || !arg.matches(
-                    "[01]:[01]:(100|[1-9][0-9]?):[1-9][0-9]{1,2}:(0|[1-9][0-9]{0,2})")) {
+                    "[01]:[01]:(100|[1-9][0-9]?):[1-9][0-9]{1,2}:(0|[1-9][0-9]{0,2}):[01]")) {
                     result.putBoolean("ok", false);
                     return result;
                 }
@@ -233,6 +237,8 @@ public final class BridgeProvider extends ContentProvider {
                             Integer.parseInt(parts[2]))
                         .putInt("INTERVAL", interval)
                         .putInt("COOLDOWN", cooldown)
+                        .putInt("PAUSE_WHILE_CHARGING",
+                            Integer.parseInt(parts[5]))
                         .putLong(
                             "published_at",
                             System.currentTimeMillis())

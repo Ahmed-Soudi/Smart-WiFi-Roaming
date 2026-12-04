@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 13: pause while charging'
+ui_print '- Smart Wi-Fi Roaming Trial 14: charging pause switch'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
@@ -35,6 +35,7 @@ THRESHOLD=60
 INTERVAL=30
 COOLDOWN=60
 MARGIN_DBM=10
+PAUSE_WHILE_CHARGING=1
 CFG
 
   ui_print '- Created default settings: roaming and reconnect ON'
@@ -66,5 +67,5 @@ else
 fi
 
 ui_print '- Wi-Fi daemon will start as soon as KernelSU starts its service'
-ui_print '- Roaming pauses when charging and resumes after unplugging'
+ui_print '- Charging pause defaults ON and can be toggled in the app'
 ui_print '- Module installed. Reboot to activate Wi-Fi roaming.'

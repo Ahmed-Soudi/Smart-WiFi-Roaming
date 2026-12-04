@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
 
     private Switch roaming;
     private Switch reconnect;
+    private Switch pauseCharging;
     private SeekBar threshold;
     private SeekBar interval;
     private SeekBar cooldown;
@@ -99,6 +100,16 @@ public final class MainActivity extends Activity {
         reconnect.setText("Auto reconnect");
         root.addView(reconnect);
 
+        pauseCharging = new Switch(this);
+        pauseCharging.setText("Pause while charging");
+        root.addView(pauseCharging);
+
+        TextView chargingHint = new TextView(this);
+        chargingHint.setText(
+                "ON: Pause roaming when plugged into any charger.\n" +
+                "OFF: Keep roaming active when using a power bank.");
+        root.addView(chargingHint);
+
         thresholdLabel = new TextView(this);
         thresholdLabel.setTextSize(17);
         thresholdLabel.setText("Minimum candidate signal: 60%");
@@ -152,6 +163,11 @@ public final class MainActivity extends Activity {
 
         reconnect.setOnCheckedChangeListener((view, checked) -> {
             if (!loading) enqueue("SET:AUTO_RECONNECT:" + (checked ? "1" : "0"));
+        });
+
+        pauseCharging.setOnCheckedChangeListener((view, checked) -> {
+            if (!loading) enqueue("SET:PAUSE_WHILE_CHARGING:" +
+                    (checked ? "1" : "0"));
         });
 
         threshold.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -260,6 +276,7 @@ public final class MainActivity extends Activity {
 
             roaming.setEnabled(ready);
             reconnect.setEnabled(ready);
+            pauseCharging.setEnabled(ready);
             threshold.setEnabled(ready);
             interval.setEnabled(ready);
             cooldown.setEnabled(ready);
@@ -269,6 +286,8 @@ public final class MainActivity extends Activity {
                 try {
                     roaming.setChecked(state.getInt("ENABLED", 1) == 1);
                     reconnect.setChecked(state.getInt("AUTO_RECONNECT", 1) == 1);
+                    pauseCharging.setChecked(
+                            state.getInt("PAUSE_WHILE_CHARGING", 1) == 1);
 
                     if (!draggingThreshold) {
                         int value = Math.max(1, Math.min(100,
@@ -317,6 +336,7 @@ public final class MainActivity extends Activity {
             subtitle.setText("Module bridge unavailable");
             roaming.setEnabled(false);
             reconnect.setEnabled(false);
+            pauseCharging.setEnabled(false);
             threshold.setEnabled(false);
             interval.setEnabled(false);
             cooldown.setEnabled(false);

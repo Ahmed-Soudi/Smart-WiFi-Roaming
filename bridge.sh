@@ -24,7 +24,7 @@ publish() {
   . "$CONF"
 
   call_bridge publish \
-    --arg "${ENABLED:-1}:${AUTO_RECONNECT:-1}:${THRESHOLD:-60}:${INTERVAL:-30}:${COOLDOWN:-60}" \
+    --arg "${ENABLED:-1}:${AUTO_RECONNECT:-1}:${THRESHOLD:-60}:${INTERVAL:-30}:${COOLDOWN:-60}:${PAUSE_WHILE_CHARGING:-1}" \
     >/dev/null
 }
 
@@ -33,7 +33,7 @@ set_config() {
   value=$2
 
   case "$key" in
-    ENABLED|AUTO_RECONNECT)
+    ENABLED|AUTO_RECONNECT|PAUSE_WHILE_CHARGING)
       case "$value" in
         0|1) ;;
         *) return 1 ;;

@@ -11,15 +11,15 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
-## Trial 13: Automatic charging pause
+## Trial 14: Optional charging pause
 
-When external power is connected (USB, AC, or wireless), the module pauses its own scans, roaming, and auto-reconnect attempts. It **does not** turn Wi-Fi off or disconnect the current network.
+With **Pause while charging** ON (default), connecting USB, AC, wireless charging, or a power bank pauses the module's own scans, roaming, and auto-reconnect attempts. It **does not** turn Wi-Fi off or disconnect the current network.
 
 Power status is detected through Android's battery service, with kernel battery status as a fallback. Charging pause stays active while plugged in, even at full battery. If status cannot be determined, the module retains normal operation.
 
 The daemon remains active and checks charging state at the configured check interval. Once unplugged, it resumes automatically at the next check. If power is connected during a scan, a second check prevents that scan from initiating a connection; a third check runs immediately before a connection request. An already-running scan cannot be cancelled retroactively.
 
-The app's roaming and reconnect toggles retain their saved values. Charging pause is automatic, without a separate app setting.
+The companion app now has a **Pause while charging** toggle. Turn it OFF when using a power bank to continue roaming while plugged in. Turn it ON to pause roaming on external power. The setting persists across reboots. The toggle does not attempt to distinguish a power bank from a wall charger. Automatic roaming and auto reconnect retain their own independent preferences.
 
 Existing configuration is preserved when upgrading, including the 90% threshold, 10-second interval, and disabled cooldown. If the phone boots while charging, module-initiated reconnection waits until it is unplugged.
 
@@ -57,6 +57,7 @@ The companion bridge and fallback APK installation initialize independently afte
 - Check interval: 30 seconds (`INTERVAL=30`)
 - Cooldown after confirmed switch: 60 seconds (`COOLDOWN=60`)
 - Minimum signal improvement: 10 dBm (`MARGIN_DBM=10`)
+- Pause while charging: ON (`PAUSE_WHILE_CHARGING=1`)
 
 The app supports check intervals of 10–300 seconds and cooldowns of 0–300 seconds, both in 5-second increments.
 
@@ -66,7 +67,7 @@ Failed or unconfirmed attempts never create a new cooldown.
 
 When the phone is disconnected, Auto reconnect ignores any previously recorded cooldown, including one from before a reboot.
 
-The current configuration file is preserved during upgrades, including chosen thresholds and automatic-mode settings.
+The current configuration file is preserved during upgrades, including chosen thresholds and automatic-mode settings. Older configurations that do not yet contain `PAUSE_WHILE_CHARGING` behave as if it were ON until changed in the app.
 
 ## On-device files
 

@@ -42,6 +42,15 @@ is_charging() {
 }
 
 pause_if_charging() {
+  # Power-bank override: setting OFF bypasses all charger checks.
+  if [ "${PAUSE_WHILE_CHARGING:-1}" != 1 ]; then
+    if [ "$POWER_PAUSED" = 1 ]; then
+      log 'RESUMED: charging pause disabled; Wi-Fi roaming is active again'
+    fi
+    POWER_PAUSED=0
+    return 1
+  fi
+
   if is_charging; then
     if [ "$POWER_PAUSED" != 1 ]; then
       log 'PAUSED: charger connected; skipping Wi-Fi scans and switches (Wi-Fi stays on)'
