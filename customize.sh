@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 12: early boot auto reconnect'
+ui_print '- Smart Wi-Fi Roaming Trial 13: pause while charging'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
@@ -66,4 +66,5 @@ else
 fi
 
 ui_print '- Wi-Fi daemon will start as soon as KernelSU starts its service'
+ui_print '- Roaming pauses when charging and resumes after unplugging'
 ui_print '- Module installed. Reboot to activate Wi-Fi roaming.'

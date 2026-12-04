@@ -5,9 +5,56 @@ MODDIR=${0%/*}
 CONF=/data/adb/wifi_smart_roam.conf
 STATE=/data/adb/wifi_smart_roam.last
 LOCK=/data/adb/wifi_smart_roam.lock
+POWER_PAUSED=0
 
 log() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') $*"
+}
+
+
+# Detect connected external power (AC, USB or wireless).
+# Fall back to kernel battery status during early boot.
+is_charging() {
+  battery_info=$(dumpsys battery 2>/dev/null)
+
+  if [ -n "$battery_info" ]; then
+    if printf '%s\n' "$battery_info" |
+       grep -Eiq '^[[:space:]]*(AC|USB|Wireless|Dock) powered:[[:space:]]*true[[:space:]]*$'; then
+      return 0
+    fi
+
+    if printf '%s\n' "$battery_info" |
+       grep -Eiq '^[[:space:]]*(AC|USB|Wireless|Dock) powered:[[:space:]]*false[[:space:]]*$'; then
+      return 1
+    fi
+  fi
+
+  if [ -r /sys/class/power_supply/battery/status ]; then
+    IFS= read -r battery_status < /sys/class/power_supply/battery/status
+    case "$battery_status" in
+      Charging|Full) return 0 ;;
+      Discharging|Not\ charging) return 1 ;;
+    esac
+  fi
+
+  # Unknown charging state: retain the existing roaming behavior.
+  return 1
+}
+
+pause_if_charging() {
+  if is_charging; then
+    if [ "$POWER_PAUSED" != 1 ]; then
+      log 'PAUSED: charger connected; skipping Wi-Fi scans and switches (Wi-Fi stays on)'
+    fi
+    POWER_PAUSED=1
+    return 0
+  fi
+
+  if [ "$POWER_PAUSED" = 1 ]; then
+    log 'RESUMED: charger disconnected; Wi-Fi roaming is active again'
+  fi
+  POWER_PAUSED=0
+  return 1
 }
 
 scan_candidates() {
@@ -75,6 +122,11 @@ check_once() {
   [ -f "$CONF" ] || return
   . "$CONF"
 
+  # Pause roaming and auto-reconnect while charging.
+  if pause_if_charging; then
+    return
+  fi
+
   [ "$ENABLED" = 1 ] ||
     [ "$AUTO_RECONNECT" = 1 ] || return
 
@@ -138,6 +190,11 @@ check_once() {
   # Scan immediately when the check is invoked.
   cmd wifi start-scan >/dev/null 2>&1
   sleep 4
+
+  # Charger may have been connected while the scan was in progress.
+  if pause_if_charging; then
+    return
+  fi
 
   scan=$(scan_candidates)
 
@@ -233,6 +290,11 @@ check_once() {
       ;;
   esac
 
+  # Final power check before asking Android to connect.
+  if pause_if_charging; then
+    return
+  fi
+
   log "Attempting saved network '$target' (id=$id, scan RSSI=$rssi dBm; previous='$current')"
 
   # A connection request does NOT activate cooldown.
@@ -309,7 +371,8 @@ elif [ "$1" = daemon ]; then
 
     up_now=$(uptime_seconds)
 
-    if [ "$AUTO_RECONNECT" = 1 ] &&
+    if [ "$POWER_PAUSED" != 1 ] &&
+       [ "$AUTO_RECONNECT" = 1 ] &&
        [ $((up_now-startup_uptime)) -lt 120 ]; then
 
       status=$(cmd wifi status 2>/dev/null)

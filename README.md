@@ -10,6 +10,23 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 3. Install that ZIP using KernelSU or Magisk and reboot.
 4. Open the companion app. It does not need root permission.
 
+
+## Trial 13: Automatic charging pause
+
+When external power is connected (USB, AC, or wireless), the module pauses its own scans, roaming, and auto-reconnect attempts. It **does not** turn Wi-Fi off or disconnect the current network.
+
+Power status is detected through Android's battery service, with kernel battery status as a fallback. Charging pause stays active while plugged in, even at full battery. If status cannot be determined, the module retains normal operation.
+
+The daemon remains active and checks charging state at the configured check interval. Once unplugged, it resumes automatically at the next check. If power is connected during a scan, a second check prevents that scan from initiating a connection; a third check runs immediately before a connection request. An already-running scan cannot be cancelled retroactively.
+
+The app's roaming and reconnect toggles retain their saved values. Charging pause is automatic, without a separate app setting.
+
+Existing configuration is preserved when upgrading, including the 90% threshold, 10-second interval, and disabled cooldown. If the phone boots while charging, module-initiated reconnection waits until it is unplugged.
+
+Look for these log messages:
+- `PAUSED: charger connected`
+- `RESUMED: charger disconnected`
+
 ## Boot connection: Trial 12
 
 The roaming daemon starts as soon as KernelSU executes `service.sh`.
