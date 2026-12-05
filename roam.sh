@@ -4,7 +4,7 @@
 MODDIR=${0%/*}
 CONF=/data/adb/wifi_smart_roam.conf
 STATE=/data/adb/wifi_smart_roam.last
-LOCK=/data/adb/wifi_smart_roam.lock
+LOCK=/data/adb/wifi_smart_roam.scan.flock
 POWER_PAUSED=0
 
 log() {
@@ -353,8 +353,33 @@ check_once() {
   return 1
 }
 
-if [ "$1" = once ]; then
+
+# File-descriptor locks are automatically released on process exit,
+# crash, root removal, and reboot. Files can persist harmlessly.
+run_locked_check() {
+  umask 077
+  exec 9>"$LOCK" || {
+    log 'ERROR: Cannot open scan lock file'
+    return 1
+  }
+
+  if ! /system/bin/toybox flock -n 9; then
+    exec 9>&-
+    if [ "$1" = once ]; then
+      printf '%s\n' 'Roaming scan is already in progress.'
+    fi
+    return 0
+  fi
+
   check_once
+  check_result=$?
+
+  exec 9>&-
+  return "$check_result"
+}
+
+if [ "$1" = once ]; then
+  run_locked_check once
 
 elif [ "$1" = daemon ]; then
   log 'Roaming daemon started; first check runs immediately when Wi-Fi is ready'
@@ -362,10 +387,7 @@ elif [ "$1" = daemon ]; then
   startup_uptime=$(uptime_seconds)
 
   while true; do
-    if mkdir "$LOCK" 2>/dev/null; then
-      check_once
-      rmdir "$LOCK" 2>/dev/null
-    fi
+    run_locked_check daemon
 
     . "$CONF" 2>/dev/null
     sleep_seconds=${INTERVAL:-30}

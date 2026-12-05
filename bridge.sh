@@ -4,7 +4,6 @@
 MODDIR=${0%/*}
 CONF=/data/adb/wifi_smart_roam.conf
 LOG=/data/adb/wifi_smart_roam.log
-LOCK=/data/adb/wifi_smart_roam.lock
 URI=content://com.soudi.wifiroam.bridge
 
 call_bridge() {
@@ -114,18 +113,13 @@ process_command() {
       ;;
 
     CHECK)
-      if mkdir "$LOCK" 2>/dev/null; then
-        result=$(/system/bin/sh "$MODDIR/roam.sh" once 2>&1)
-        rmdir "$LOCK" 2>/dev/null
+      result=$(/system/bin/sh "$MODDIR/roam.sh" once 2>&1)
 
-        [ -n "$result" ] ||
-          result='Check completed. No eligible roaming switch was requested.'
+      [ -n "$result" ] ||
+        result='Check completed. No eligible roaming switch was requested.'
 
-        printf '%s\n' "$result" >> "$LOG"
-        report "$result"
-      else
-        report 'Roaming scan is already in progress.'
-      fi
+      printf '%s\n' "$result" >> "$LOG"
+      report "$result"
       ;;
 
     LOG)

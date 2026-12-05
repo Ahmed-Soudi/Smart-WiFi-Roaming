@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 14: charging pause switch'
+ui_print '- Smart Wi-Fi Roaming Trial 15: crash-safe locks and singleton daemon'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
@@ -67,5 +67,7 @@ else
 fi
 
 ui_print '- Wi-Fi daemon will start as soon as KernelSU starts its service'
-ui_print '- Charging pause defaults ON and can be toggled in the app'
+ui_print '- Stale scan locks no longer block roaming after a crash or reboot'
+ui_print '- Duplicate service starts are ignored'
+ui_print '- Charging pause remains adjustable in the app'
 ui_print '- Module installed. Reboot to activate Wi-Fi roaming.'
