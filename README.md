@@ -11,6 +11,21 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 17: Fix Android mksh 'Bad file descriptor'
+
+Trial 15 switched to crash-safe advisory locks, but the on-device **Android mksh** shell closed its nonstandard file descriptors before launching `toybox flock`. This caused the confirmed `flock: flock: Bad file descriptor` error on both automatic and manual checks, leaving roaming disabled even though the daemon was running.
+
+Trial 17 passes the open descriptor explicitly on each external flock call:
+
+- Scan lock: `/system/bin/toybox flock -n 9 9>&9`
+- Service lock: `/system/bin/toybox flock -n 8 8>&8`
+
+The extra `n>&n` redirection tells mksh to pass the existing descriptor to the external command instead of closing it on exec. The owning shell retains the open descriptor, so the kernel lock still guards the full scan or service lifetime. Both locks are released automatically after a process terminates, even if the device is unrooted or the module is removed.
+
+The build now includes a regression test using **mksh** and the system `flock` command to check descriptor inheritance, contention, and acquisition after a lock-holder exits.
+
+Existing defaults, configured settings, rootless companion app, optional charging pause, and Trial 16 removal/reroot handling remain unchanged.
+
 ## Trial 16: Module removal, unroot and reroot
 
 The module now checks that its installed directory and `module.prop` still exist, and that neither KernelSU's `disable` nor `remove` marker is present. The roaming daemon and bridge stop when the module becomes disabled, queued for removal, or disappears. Additional checks prevent new scans/connections after removal during a check.

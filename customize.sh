@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 16: module removal and reroot lifecycle'
+ui_print '- Smart Wi-Fi Roaming Trial 17: fix Android mksh flock file descriptor'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"

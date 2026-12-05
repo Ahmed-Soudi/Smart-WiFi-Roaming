@@ -25,7 +25,9 @@ module_is_active || exit 0
 umask 077
 exec 8>"$SERVICE_LOCK" || exit 1
 
-if ! /system/bin/toybox flock -n 8; then
+# Android mksh makes exec-opened descriptors private by default.
+# Explicitly pass FD 8 to toybox while keeping it held by this shell.
+if ! /system/bin/toybox flock -n 8 8>&8; then
   echo "$(date '+%Y-%m-%d %H:%M:%S') Boot: duplicate service invocation ignored" >> "$LOG"
   exit 0
 fi

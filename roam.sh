@@ -377,7 +377,9 @@ run_locked_check() {
     return 1
   }
 
-  if ! /system/bin/toybox flock -n 9; then
+  # Android mksh marks exec-opened FDs close-on-exec.
+  # The 9>&9 redirection explicitly passes FD 9 to toybox for this call.
+  if ! /system/bin/toybox flock -n 9 9>&9; then
     exec 9>&-
     if [ "$1" = once ]; then
       printf '%s\n' 'Roaming scan is already in progress.'

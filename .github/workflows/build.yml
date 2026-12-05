@@ -18,6 +18,38 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Regression test flock file descriptors with mksh
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mksh
+          command -v mksh
+          command -v flock
+          grep -Fq '/system/bin/toybox flock -n 9 9>&9' roam.sh
+          grep -Fq '/system/bin/toybox flock -n 8 8>&8' service.sh
+
+          for fd in 8 9; do
+            lockfile="$RUNNER_TEMP/roaming-fd-${fd}.lock"
+            mksh -c "exec ${fd}>\"\$1\"; flock -n ${fd} ${fd}>&${fd}; sleep 3" mksh "$lockfile" &
+            holder=$!
+            sleep 1
+
+            # Another process must NOT obtain a lock while held.
+            if mksh -c "exec ${fd}>\"\$1\"; flock -n ${fd} ${fd}>&${fd}" mksh "$lockfile"; then
+              kill "$holder" 2>/dev/null || :
+              wait "$holder" 2>/dev/null || :
+              echo "ERROR: competing process acquired FD ${fd} lock" >&2
+              exit 1
+            fi
+
+            wait "$holder"
+
+            # A released lock must be usable again without removing files.
+            mksh -c "exec ${fd}>\"\$1\"; flock -n ${fd} ${fd}>&${fd}" mksh "$lockfile"
+            echo "PASS: mksh FD ${fd}, contention, and automatic release"
+          done
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
