@@ -11,6 +11,19 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 16: Module removal, unroot and reroot
+
+The module now checks that its installed directory and `module.prop` still exist, and that neither KernelSU's `disable` nor `remove` marker is present. The roaming daemon and bridge stop when the module becomes disabled, queued for removal, or disappears. Additional checks prevent new scans/connections after removal during a check.
+
+- **Module removed using KernelSU or Magisk:** `uninstall.sh` removes the obsolete empty lock directory when the manager executes the hook. The configuration, logs and last-connection timestamp remain available for future reinstall.
+- **Unroot without proper uninstall:** the hook may not execute, but the kernel's scan and service locks release automatically when their processes end or the device reboots; no stale lock can block reinstall.
+- **Reroot with the module still installed:** when the root manager retains and enables it, the boot service can start again. Depending on the root manager, you may need to reenable it.
+- **Reroot after actually removing the module:** reinstall the module ZIP and reboot. Restoring root alone cannot resurrect a removed module.
+- **Reinstall:** existing `/data/adb/wifi_smart_roam.conf` settings are reused. Legacy locks are ignored and cleaned up on startup, even when `uninstall.sh` never ran.
+- The **rootless companion app** remains installed on removal, and reports the root service unavailable until the module is active again.
+
+The implementation cannot make privileged roaming operate without a live root/module environment. An already-in-progress Wi-Fi connection request may finish after removal is marked; no new one is started thereafter.
+
 ## Trial 14: Optional charging pause
 
 With **Pause while charging** ON (default), connecting USB, AC, wireless charging, or a power bank pauses the module's own scans, roaming, and auto-reconnect attempts. It **does not** turn Wi-Fi off or disconnect the current network.

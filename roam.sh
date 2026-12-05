@@ -7,6 +7,13 @@ STATE=/data/adb/wifi_smart_roam.last
 LOCK=/data/adb/wifi_smart_roam.scan.flock
 POWER_PAUSED=0
 
+# A disabled, removed, or uninstalled module must stop initiating work.
+module_is_active() {
+  [ -f "$MODDIR/module.prop" ] &&
+    [ ! -e "$MODDIR/disable" ] &&
+    [ ! -e "$MODDIR/remove" ]
+}
+
 log() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') $*"
 }
@@ -128,6 +135,7 @@ uptime_seconds() {
 }
 
 check_once() {
+  module_is_active || return
   [ -f "$CONF" ] || return
   . "$CONF"
 
@@ -199,6 +207,9 @@ check_once() {
   # Scan immediately when the check is invoked.
   cmd wifi start-scan >/dev/null 2>&1
   sleep 4
+
+  # Module removal/disable might have happened mid-scan.
+  module_is_active || return
 
   # Charger may have been connected while the scan was in progress.
   if pause_if_charging; then
@@ -299,6 +310,9 @@ check_once() {
       ;;
   esac
 
+  # Never initiate a new request after module removal/disable.
+  module_is_active || return
+
   # Final power check before asking Android to connect.
   if pause_if_charging; then
     return
@@ -386,7 +400,7 @@ elif [ "$1" = daemon ]; then
 
   startup_uptime=$(uptime_seconds)
 
-  while true; do
+  while module_is_active; do
     run_locked_check daemon
 
     . "$CONF" 2>/dev/null
@@ -426,4 +440,6 @@ elif [ "$1" = daemon ]; then
 
     sleep "$sleep_seconds"
   done
+
+  log "Roaming daemon exited: module disabled or removed"
 fi

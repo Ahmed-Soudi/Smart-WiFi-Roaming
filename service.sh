@@ -9,6 +9,17 @@ LEGACY_SCAN_LOCK=/data/adb/wifi_smart_roam.lock
 ROAM_PID=
 BRIDGE_PID=
 
+# A disabled, removed, or uninstalled module must stop initiating work.
+module_is_active() {
+  [ -f "$MODDIR/module.prop" ] &&
+    [ ! -e "$MODDIR/disable" ] &&
+    [ ! -e "$MODDIR/remove" ]
+}
+
+
+# Do not launch a module already disabled/queued for removal.
+module_is_active || exit 0
+
 # Only one supervisor is allowed, even if service.sh runs twice.
 # Linux releases this advisory lock automatically on process exit.
 umask 077
@@ -46,8 +57,11 @@ echo "$(date '+%Y-%m-%d %H:%M:%S') Boot: starting single roaming daemon immediat
 ROAM_PID=$!
 
 while [ "$(getprop sys.boot_completed)" != 1 ]; do
+  module_is_active || exit 0
   sleep 2
 done
+
+module_is_active || exit 0
 
 if [ -s "$APK" ]; then
   if [ -f "$MODDIR/.manager-install-pending" ] || \
@@ -61,7 +75,9 @@ if [ -s "$APK" ]; then
   fi
 fi
 
-/system/bin/sh "$MODDIR/bridge.sh" daemon 8>&- >> "$LOG" 2>&1 &
-BRIDGE_PID=$!
+if module_is_active; then
+  /system/bin/sh "$MODDIR/bridge.sh" daemon 8>&- >> "$LOG" 2>&1 &
+  BRIDGE_PID=$!
+fi
 
 wait "$ROAM_PID"

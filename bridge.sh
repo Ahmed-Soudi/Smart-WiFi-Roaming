@@ -6,6 +6,14 @@ CONF=/data/adb/wifi_smart_roam.conf
 LOG=/data/adb/wifi_smart_roam.log
 URI=content://com.soudi.wifiroam.bridge
 
+# A disabled, removed, or uninstalled module must stop initiating work.
+module_is_active() {
+  [ -f "$MODDIR/module.prop" ] &&
+    [ ! -e "$MODDIR/disable" ] &&
+    [ ! -e "$MODDIR/remove" ]
+}
+
+
 call_bridge() {
   method=$1
   shift
@@ -137,7 +145,7 @@ process_command() {
 }
 
 if [ "$1" = daemon ]; then
-  while true; do
+  while module_is_active; do
     publish
 
     i=0

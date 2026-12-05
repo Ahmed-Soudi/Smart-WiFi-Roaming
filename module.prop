@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=1.5-combined-trial15
-versionCode=15
+version=1.6-combined-trial16
+versionCode=16
 author=OpenAI + device owner
-description=Crash-safe Wi-Fi scan locks, single daemon per boot, and optional charging pause.
+description=Safe removal and reroot lifecycle, crash-safe locking, and optional charging pause.
