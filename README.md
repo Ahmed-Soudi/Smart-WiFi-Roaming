@@ -11,26 +11,19 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
-## Trial 19: Stable APK signing and home-screen shortcuts
+## Trial 20: GitHub cloud-only permanent signing
 
-The companion app is now built **only** when GitHub Actions has the permanent, verified release-signing certificate. The previous fallback to a changing GitHub Actions debug signing key is disabled. The installer also **never silently uninstalls** an existing companion app on signature mismatch.
+**No local signing on Android or a PC.** Generate the permanent Android release-signing key **once in GitHub Codespaces**, store the private key and password as encrypted **GitHub Actions repository secrets**, and sign all later builds automatically on **GitHub-hosted Actions runners**.
 
-**Public expected release certificate SHA-256:** `1F:4A:8E:A0:9F:7F:2E:C2:6F:D7:FC:02:9E:31:22:75:26:D9:A0:EB:6C:34:FF:0D:5A:C0:1B:B2:83:ED:0F:1E`
+### One-time cloud setup
 
-### One-time setup (keep credentials private)
+1. In the GitHub repository, select **Code → Codespaces → Create codespace on main**. This opens a Linux development environment in your web browser.
+2. In the Codespace terminal, run `bash scripts/setup-cloud-signing.sh`. The script generates a new private PKCS#12 signing keystore in the cloud, uploads it directly to Actions secrets, saves the public certificate fingerprint as repository Actions variable `APK_CERT_SHA256`, then deletes its temporary keystore.
+3. If the Codespace's default token cannot edit Actions secrets, in that **same Codespace** run `unset GH_TOKEN GITHUB_TOKEN`, then `gh auth login --web --scopes repo` and repeat step 2. Authentication requires your explicit GitHub authorization. Do **not** paste any tokens or private keys in a chat.
+4. Go to **Actions → Build Combined Module and Rootless APK → Run workflow**, selecting `main`. The workflow refuses to build unless both secret values and the expected public fingerprint are configured.
+5. After the green build, install the ZIP in KernelSU. One *final* manual removal of an old debug-signed companion app may be necessary, because Android requires matching signatures. After that, the app updates in place and the home shortcut remains.
 
-1. Download and safely back up the private signing bundle provided separately.
-2. Open [this repository's Actions secrets](https://github.com/Ahmed-Soudi/Smart-WiFi-Roaming/settings/secrets/actions).
-3. Add repository secret `APK_KEYSTORE_BASE64`: the full single-line Base64 certificate data in the private setup file.
-4. Add repository secret `APK_KEYSTORE_PASSWORD`: the keystore password in the same setup file.
-5. Manually run **Actions → Build Combined Module and Rootless APK → Run workflow** on `main`. Builds fail closed until *both* secrets are configured correctly and the signing certificate matches the pinned fingerprint.
-6. Download the new `Smart-WiFi-Roaming-Install-ZIP` artifact after a green build.
-
-**First migration from an old debug APK:** the old app cannot be updated in place because Android requires matching signing certificates. If installing the new ZIP reports a signature mismatch, uninstall **only the old Smart Wi-Fi Roaming companion app** in Android Settings and reboot with Trial 19 installed. The module retries companion installation after boot. You will need to add its home-screen shortcut **one final time**. Do not remove the KernelSU module or its persistent config.
-
-**Every later signed update:** Android accepts `pm install -r` without uninstalling the app, so its launcher shortcut and local data are retained. If the key is accidentally changed, GitHub Actions refuses to build rather than silently rotating certificates. If you still install a mismatched APK manually, the module refuses to uninstall the current app automatically.
-
-Never publish the `.p12`, Base64 keystore secret, or password. Keep your private backup: without the signing key, future seamless updates to this app's package cannot be produced.
+Do **not** run the key-generation script on your phone or computer. GitHub's encrypted repository secrets are not readable afterward. **Back up this signing identity securely and separately** before relying on it long-term: if the secret is lost or deleted, seamless updates with the existing app certificate cannot be recovered.
 
 ## Trial 18: Adaptive RSSI-triggered scanning
 

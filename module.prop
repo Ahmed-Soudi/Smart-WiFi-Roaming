@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=1.9-combined-trial19
-versionCode=19
+version=2.0-combined-trial20
+versionCode=20
 author=OpenAI + device owner
-description=Pinned permanent APK release signing to preserve shortcuts, plus adaptive Wi-Fi scanning.
+description=GitHub cloud-only permanent APK signing to preserve shortcuts, plus adaptive scanning.

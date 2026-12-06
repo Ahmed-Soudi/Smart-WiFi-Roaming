@@ -18,6 +18,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate cloud-only signing setup script
+        shell: bash
+        run: bash -n scripts/setup-cloud-signing.sh
+
       - name: Regression test flock file descriptors with mksh
         shell: bash
         run: |
@@ -184,6 +188,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.APK_CERT_SHA256 }}
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
@@ -196,7 +201,10 @@ jobs:
             > "$RUNNER_TEMP/smart-wifi-roaming.p12"
           chmod 600 "$RUNNER_TEMP/smart-wifi-roaming.p12"
 
-          EXPECTED_CERT_SHA256="1F:4A:8E:A0:9F:7F:2E:C2:6F:D7:FC:02:9E:31:22:75:26:D9:A0:EB:6C:34:FF:0D:5A:C0:1B:B2:83:ED:0F:1E"
+          if [[ -z "$EXPECTED_CERT_SHA256" ]]; then
+            echo '::error::Missing public APK_CERT_SHA256 repository Actions variable. Run scripts/setup-cloud-signing.sh in GitHub Codespaces once.'
+            exit 1
+          fi
           ACTUAL_CERT_SHA256=$(keytool -list -v \
             -storetype PKCS12 \
             -keystore "$RUNNER_TEMP/smart-wifi-roaming.p12" \

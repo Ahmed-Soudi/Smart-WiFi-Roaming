@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 19: permanent release signing and safe companion upgrades'
+ui_print '- Smart Wi-Fi Roaming Trial 20: GitHub cloud-only signing and safe companion upgrades'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
