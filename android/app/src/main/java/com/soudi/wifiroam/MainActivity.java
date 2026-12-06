@@ -112,7 +112,7 @@ public final class MainActivity extends Activity {
 
         thresholdLabel = new TextView(this);
         thresholdLabel.setTextSize(17);
-        thresholdLabel.setText("Minimum candidate signal: 60%");
+        thresholdLabel.setText("Signal threshold (scan + candidate): 60%");
         root.addView(thresholdLabel);
 
         threshold = new SeekBar(this);
@@ -122,7 +122,7 @@ public final class MainActivity extends Activity {
 
         intervalLabel = new TextView(this);
         intervalLabel.setTextSize(17);
-        intervalLabel.setText("Check interval: 30 seconds");
+        intervalLabel.setText("Signal check interval: 30 seconds");
         root.addView(intervalLabel);
 
         interval = new SeekBar(this);
@@ -141,7 +141,9 @@ public final class MainActivity extends Activity {
         root.addView(cooldown);
 
         TextView hint = new TextView(this);
-        hint.setText("Check interval: 10–300 seconds.\n" +
+        hint.setText("Signal check interval: 10–300 seconds.\n" +
+                "Full scan only if disconnected or current signal is weak.\n" +
+                "Weak-signal scans back off to save battery.\n" +
                 "Cooldown: 0–300 seconds (0 = off).\n" +
                 "Cooldown starts after a confirmed switch.\n" +
                 "Failed switches have no cooldown.\n" +
@@ -173,7 +175,7 @@ public final class MainActivity extends Activity {
         threshold.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                thresholdLabel.setText("Minimum candidate signal: " + (value + 1) + "%");
+                thresholdLabel.setText("Signal threshold (scan + candidate): " + (value + 1) + "%");
             }
 
             @Override
@@ -191,7 +193,7 @@ public final class MainActivity extends Activity {
         interval.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                intervalLabel.setText("Check interval: " +
+                intervalLabel.setText("Signal check interval: " +
                         secondsFromIntervalProgress(value) + " seconds");
             }
 

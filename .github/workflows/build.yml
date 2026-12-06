@@ -50,6 +50,80 @@ jobs:
             echo "PASS: mksh FD ${fd}, contention, and automatic release"
           done
 
+      - name: Test adaptive RSSI scan behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          mksh <<'RSSI_TEST'
+          . ./roam.sh
+
+          TEST_TMP=$(mktemp -d)
+          MODDIR="$TEST_TMP"
+          CONF="$TEST_TMP/config"
+          STATE="$TEST_TMP/last"
+          printf '%s\n' 'ENABLED=1' 'AUTO_RECONNECT=1' 'THRESHOLD=90' 'INTERVAL=10' 'COOLDOWN=0' 'MARGIN_DBM=10' 'PAUSE_WHILE_CHARGING=0' > "$CONF"
+          echo 0 > "$TEST_TMP/scans"
+          NOW=100
+
+          module_is_active() { return 0; }
+          pause_if_charging() { return 1; }
+          uptime_seconds() { echo "$NOW"; }
+          scan_candidates() { :; }
+          sleep() { :; }
+          cmd() {
+            case "$1 $2" in
+              'wifi status') cat "$TEST_TMP/status" ;;
+              'wifi start-scan')
+                n=$(cat "$TEST_TMP/scans")
+                echo $((n+1)) > "$TEST_TMP/scans"
+                ;;
+            esac
+          }
+          set_status() {
+            printf 'Wifi is enabled\nWifi is connected to "AhmedNet"\nWifiInfo: SSID: "AhmedNet", RSSI: %s, Link speed: 65Mbps\n' "$1" > "$TEST_TMP/status"
+          }
+          assert_scans() {
+            actual=$(cat "$TEST_TMP/scans")
+            if [ "$actual" -ne "$1" ]; then
+              echo "Expected $1 scans; got $actual" >&2
+              exit 1
+            fi
+          }
+
+          set_status -41
+          check_once
+          assert_scans 0
+
+          set_status -61
+          check_once
+          assert_scans 1
+
+          NOW=101
+          check_once
+          assert_scans 1
+
+          set_status -67
+          check_once
+          assert_scans 2
+
+          NOW=121
+          check_once
+          assert_scans 3
+
+          set_status -41
+          FORCE_SCAN=1
+          check_once
+          assert_scans 4
+          FORCE_SCAN=0
+
+          printf 'Wifi is enabled\n' > "$TEST_TMP/status"
+          check_once
+          assert_scans 5
+
+          rm -rf "$TEST_TMP"
+          echo 'PASS: RSSI gating, weak retry, worsening signal, forced scan, reconnect'
+          RSSI_TEST
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:

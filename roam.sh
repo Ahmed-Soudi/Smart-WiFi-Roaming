@@ -6,6 +6,11 @@ CONF=/data/adb/wifi_smart_roam.conf
 STATE=/data/adb/wifi_smart_roam.last
 LOCK=/data/adb/wifi_smart_roam.scan.flock
 POWER_PAUSED=0
+FORCE_SCAN=0
+LAST_WEAK_SCAN_AT=0
+LAST_WEAK_SCAN_RSSI=0
+LAST_WEAK_SCAN_SSID=
+WEAK_SCAN_BACKOFF=20
 
 # A disabled, removed, or uninstalled module must stop initiating work.
 module_is_active() {
@@ -204,7 +209,49 @@ check_once() {
     cooldown=${COOLDOWN:-60}
   fi
 
-  # Scan immediately when the check is invoked.
+
+  # Read the connected network's RSSI without requesting a radio scan.
+  # The existing percentage threshold also determines when to scan.
+  # A manual check bypasses this energy-saving gate.
+  if [ "$connected" -eq 1 ] && [ "$FORCE_SCAN" != 1 ]; then
+    current_rssi=$(printf '%s\n' "$status" |
+      sed -n '/^[[:space:]]*WifiInfo:/s/.*RSSI: *\(-[0-9][0-9]*\).*/\1/p' |
+      head -n 1)
+
+    # Fall back to normal scanning when Android cannot supply RSSI.
+    if [ -n "$current_rssi" ]; then
+      min_current_rssi=$((-100 + ${THRESHOLD:-60} / 2))
+
+      if [ "$current_rssi" -ge "$min_current_rssi" ]; then
+        LAST_WEAK_SCAN_AT=0
+        LAST_WEAK_SCAN_SSID=
+        return
+      fi
+
+      now_up=$(uptime_seconds)
+
+      # Changing networks always permits the first weak-signal scan.
+      if [ "$current" != "$LAST_WEAK_SCAN_SSID" ]; then
+        LAST_WEAK_SCAN_AT=0
+        LAST_WEAK_SCAN_SSID="$current"
+      fi
+
+      # Reduce repeated scans in weak coverage unless RSSI worsens
+      # another 5 dBm or the backoff interval has elapsed.
+      if [ "$LAST_WEAK_SCAN_AT" -gt 0 ] &&
+         [ "$now_up" -ge "$LAST_WEAK_SCAN_AT" ] &&
+         [ $((now_up-LAST_WEAK_SCAN_AT)) -lt "$WEAK_SCAN_BACKOFF" ] &&
+         [ "$current_rssi" -gt $((LAST_WEAK_SCAN_RSSI-5)) ]; then
+        return
+      fi
+
+      LAST_WEAK_SCAN_AT=$now_up
+      LAST_WEAK_SCAN_RSSI=$current_rssi
+    fi
+  fi
+
+  # Full scan only when disconnected, weak, RSSI unavailable,
+  # or explicitly requested from the app.
   cmd wifi start-scan >/dev/null 2>&1
   sleep 4
 
@@ -395,6 +442,7 @@ run_locked_check() {
 }
 
 if [ "$1" = once ]; then
+  FORCE_SCAN=1
   run_locked_check once
 
 elif [ "$1" = daemon ]; then

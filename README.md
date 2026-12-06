@@ -11,6 +11,22 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 18: Adaptive RSSI-triggered scanning
+
+The app's check interval (10 seconds in your current setup) now controls a **lightweight connected-Wi-Fi signal check** rather than an unconditional nearby-network scan.
+
+- **Current signal at or above threshold:** no module-initiated full scan.
+- **Current signal below threshold:** scan for stronger saved networks, retaining the existing 10 dBm margin requirement.
+- **Signal remains weak:** normally wait at least 20 seconds between full scans, but scan sooner if the RSSI drops by another 5 dBm.
+- **Disconnected with auto reconnect ON:** continue scanning as before so boot-time reconnect is not delayed.
+- **Wi-Fi OFF or Pause while charging ON:** respect the existing behavior.
+- **Run one check now:** bypass adaptive gating and scan immediately.
+- **Current RSSI unavailable:** fall back to the previously working scan behavior rather than silently disabling switching.
+
+Your existing percentage mapping is unchanged: 90% means -55 dBm. This number now serves both as the trigger for a full scan of alternatives and as the minimum accepted candidate signal. An already strong connection will not scan to search for a stronger access point.
+
+This reduces **module-initiated active scans**; it does not eliminate all brief signal checks or Android's own background network management. Actual battery savings depend on coverage and device behavior.
+
 ## Trial 17: Fix Android mksh 'Bad file descriptor'
 
 Trial 15 switched to crash-safe advisory locks, but the on-device **Android mksh** shell closed its nonstandard file descriptors before launching `toybox flock`. This caused the confirmed `flock: flock: Bad file descriptor` error on both automatic and manual checks, leaving roaming disabled even though the daemon was running.

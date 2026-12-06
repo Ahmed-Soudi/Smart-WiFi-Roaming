@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=1.7-combined-trial17
-versionCode=17
+version=1.8-combined-trial18
+versionCode=18
 author=OpenAI + device owner
-description=Fix Android mksh flock descriptor handling, preserve crash-safe locking and charging controls.
+description=Battery-saving RSSI-triggered scans, fast boot reconnect, crash-safe locks, and charging controls.

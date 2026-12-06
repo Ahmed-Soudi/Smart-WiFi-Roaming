@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 17: fix Android mksh flock file descriptor'
+ui_print '- Smart Wi-Fi Roaming Trial 18: RSSI-triggered battery-saving scanning'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
