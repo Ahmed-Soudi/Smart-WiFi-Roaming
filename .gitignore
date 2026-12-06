@@ -1,0 +1,7 @@
+# Private signing keys and temporary credential files must never be committed.
+*.p12
+*.pfx
+*.jks
+*.keystore
+*github-secrets*.txt
+*signing-credentials*.txt

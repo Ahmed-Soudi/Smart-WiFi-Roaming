@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=1.8-combined-trial18
-versionCode=18
+version=1.9-combined-trial19
+versionCode=19
 author=OpenAI + device owner
-description=Battery-saving RSSI-triggered scans, fast boot reconnect, crash-safe locks, and charging controls.
+description=Pinned permanent APK release signing to preserve shortcuts, plus adaptive Wi-Fi scanning.

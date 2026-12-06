@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 18: RSSI-triggered battery-saving scanning'
+ui_print '- Smart Wi-Fi Roaming Trial 19: permanent release signing and safe companion upgrades'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
@@ -65,14 +65,22 @@ if /system/bin/sh "$MODPATH/install-app.sh"; then
 
   ui_print '- Companion installed silently without granting app root'
 else
+  install_status=$?
   touch "$MODPATH/.manager-install-pending"
 
-  ui_print '! App installation will be retried after reboot'
+  if [ "$install_status" = 17 ]; then
+    ui_print '! Different APK signature: the old companion app has NOT been uninstalled'
+    ui_print '! One-time migration: manually uninstall ONLY the companion app, then reboot'
+    ui_print '! Existing settings, module and current home shortcut are untouched'
+  else
+    ui_print '! App installation will be retried after reboot'
+  fi
 fi
 
 ui_print '- Wi-Fi daemon will start as soon as KernelSU starts its service'
 ui_print '- Stale scan locks no longer block roaming after a crash or reboot'
 ui_print '- Duplicate service starts are ignored'
 ui_print '- Handles disable, module removal, and reroot/reinstall'
+ui_print '- Permanent APK release signing; no automatic uninstall on mismatch'
 ui_print '- Charging pause remains adjustable in the app'
 ui_print '- Module installed. Reboot to activate Wi-Fi roaming.'

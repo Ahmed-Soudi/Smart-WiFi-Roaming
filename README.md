@@ -11,6 +11,27 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 19: Stable APK signing and home-screen shortcuts
+
+The companion app is now built **only** when GitHub Actions has the permanent, verified release-signing certificate. The previous fallback to a changing GitHub Actions debug signing key is disabled. The installer also **never silently uninstalls** an existing companion app on signature mismatch.
+
+**Public expected release certificate SHA-256:** `1F:4A:8E:A0:9F:7F:2E:C2:6F:D7:FC:02:9E:31:22:75:26:D9:A0:EB:6C:34:FF:0D:5A:C0:1B:B2:83:ED:0F:1E`
+
+### One-time setup (keep credentials private)
+
+1. Download and safely back up the private signing bundle provided separately.
+2. Open [this repository's Actions secrets](https://github.com/Ahmed-Soudi/Smart-WiFi-Roaming/settings/secrets/actions).
+3. Add repository secret `APK_KEYSTORE_BASE64`: the full single-line Base64 certificate data in the private setup file.
+4. Add repository secret `APK_KEYSTORE_PASSWORD`: the keystore password in the same setup file.
+5. Manually run **Actions → Build Combined Module and Rootless APK → Run workflow** on `main`. Builds fail closed until *both* secrets are configured correctly and the signing certificate matches the pinned fingerprint.
+6. Download the new `Smart-WiFi-Roaming-Install-ZIP` artifact after a green build.
+
+**First migration from an old debug APK:** the old app cannot be updated in place because Android requires matching signing certificates. If installing the new ZIP reports a signature mismatch, uninstall **only the old Smart Wi-Fi Roaming companion app** in Android Settings and reboot with Trial 19 installed. The module retries companion installation after boot. You will need to add its home-screen shortcut **one final time**. Do not remove the KernelSU module or its persistent config.
+
+**Every later signed update:** Android accepts `pm install -r` without uninstalling the app, so its launcher shortcut and local data are retained. If the key is accidentally changed, GitHub Actions refuses to build rather than silently rotating certificates. If you still install a mismatched APK manually, the module refuses to uninstall the current app automatically.
+
+Never publish the `.p12`, Base64 keystore secret, or password. Keep your private backup: without the signing key, future seamless updates to this app's package cannot be produced.
+
 ## Trial 18: Adaptive RSSI-triggered scanning
 
 The app's check interval (10 seconds in your current setup) now controls a **lightweight connected-Wi-Fi signal check** rather than an unconditional nearby-network scan.
