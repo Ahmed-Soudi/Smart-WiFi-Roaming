@@ -11,6 +11,29 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 23: Durable cloud-only APK signing and recovery
+
+Trial 23 keeps the permanent Android signing identity in GitHub Actions **encrypted repository secrets**. It no longer creates a different debug key on each build and never silently uninstalls the companion app.
+
+**One-time setup:**
+
+1. Create/open your Codespace on the repository's `main` branch (GitHub website → **Code → Codespaces**).
+2. Run `bash scripts/setup-cloud-signing.sh` in its browser terminal. The script authenticates with your GitHub account when needed. You must authorize that access.
+3. Choose a strong **recovery-backup passphrase** at the secure terminal prompt and keep it in a password manager. This is distinct from the keystore password.
+4. The script generates the permanent signing key **in GitHub's cloud**, creates a passphrase-encrypted recovery archive **before** uploading the private key and password to GitHub Actions Secrets, and stores its public SHA-256 certificate fingerprint in GitHub Actions variable `APK_CERT_SHA256`.
+5. **Download the encrypted recovery archive from the path printed by the script** and store it securely outside the Codespace. Codespaces can be deleted. Keep your recovery passphrase separately.
+6. Rerun the build in GitHub Actions. The workflow verifies the keystore's public certificate fingerprint **and the final signed APK certificate fingerprint**. Mismatches fail without publishing an installation ZIP.
+
+**Idempotent setup:** if all three GitHub entries already exist, rerunning the setup does not generate or rotate the signing key. If setup is partially completed, it refuses to make a new identity; restore the original key from your encrypted backup:
+
+```bash
+bash scripts/setup-cloud-signing.sh --restore /path/to/your-backup.enc
+```
+
+**Why this matters:** both the Android keystore and its password are needed to produce compatible upgrades. GitHub Secrets cannot be read back after saving them, so the encrypted archive is essential for long-term recovery. No private key is checked into this repository, and neither key generation nor signing happens on your phone or PC.
+
+**One-time Android migration:** older debug-signed companion apps cannot be updated with a different signing identity. After the new release-signed ZIP is built, you may need to manually uninstall **only the companion APK** once (Android Settings), then reboot. Its existing launcher shortcut may disappear for that final migration; all subsequent in-place updates preserve it. The KernelSU module configuration is unaffected.
+
 ## Trial 22: Manual override and ON confirmation
 
 The Wi-Fi calendar now honors a manual Wi-Fi ON even when the scheduled OFF window began with Wi-Fi already switched off. It records this as an override until the next occurrence, rather than continuing to block roaming.

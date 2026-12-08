@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=2.2-combined-trial22
-versionCode=22
+version=2.3-combined-trial23
+versionCode=23
 author=OpenAI + device owner
 description=Calendar-based Wi-Fi off/on scheduling, crash-safe roaming, and cloud-only APK signing.

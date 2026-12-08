@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 22: Wi-Fi calendar with safe manual overrides'
+ui_print '- Smart Wi-Fi Roaming Trial 23: permanent cloud signing recovery and verification'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
