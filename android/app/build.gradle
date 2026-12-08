@@ -25,6 +25,14 @@ android {
         versionName '2.3'
     }
 
+    // This rootless companion APK is privately sideloaded with KernelSU,
+    // not distributed through Google Play. Keep Android 13 behavior stable
+    // until a target-SDK migration is intentionally tested on-device.
+    // All other Android Lint release checks remain enabled.
+    lint {
+        disable 'ExpiredTargetSdkVersion'
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
