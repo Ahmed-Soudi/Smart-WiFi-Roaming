@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # GitHub Codespaces ONLY: one-time, permanent Android APK signing setup.
 # Usage:
-#   bash scripts/setup-cloud-signing.sh
+#   bash scripts/setup-cloud-signing.sh                       # default: no backup
+#   bash scripts/setup-cloud-signing.sh --backup              # optional encrypted backup
 #   bash scripts/setup-cloud-signing.sh --restore /path/to/backup.enc
 # Never commit a private signing key or store passwords in the repository.
 set -euo pipefail
@@ -11,13 +12,29 @@ export LC_ALL=C
 repo="Ahmed-Soudi/Smart-WiFi-Roaming"
 backup_dir="$HOME/smart-wifi-roaming-signing-backup"
 restore_path=""
+backup_requested=0
 
-if [[ $# -ne 0 ]]; then
-  [[ $# -eq 2 && "$1" == "--restore" ]] || {
-    echo "Usage: bash scripts/setup-cloud-signing.sh [--restore /path/to/backup.enc]" >&2
-    exit 2
-  }
-  restore_path="$2"
+if [[ $# -gt 0 ]]; then
+  case "$1" in
+    --backup)
+      [[ $# -eq 1 ]] || {
+        echo "Usage: bash scripts/setup-cloud-signing.sh [--backup | --restore /path/to/backup.enc]" >&2
+        exit 2
+      }
+      backup_requested=1
+      ;;
+    --restore)
+      [[ $# -eq 2 ]] || {
+        echo "Usage: bash scripts/setup-cloud-signing.sh [--backup | --restore /path/to/backup.enc]" >&2
+        exit 2
+      }
+      restore_path="$2"
+      ;;
+    *)
+      echo "Usage: bash scripts/setup-cloud-signing.sh [--backup | --restore /path/to/backup.enc]" >&2
+      exit 2
+      ;;
+  esac
 fi
 
 [[ -n "${CODESPACE_NAME:-}" ]] || {
@@ -69,8 +86,9 @@ if [[ -z "$restore_path" ]]; then
   fi
   if [[ "$present" -ne 0 ]]; then
     echo "ERROR: Signing setup is incomplete ($present of 3 entries found)." >&2
-    echo "Do NOT generate a different key. Restore from your encrypted backup:" >&2
-    echo "bash scripts/setup-cloud-signing.sh --restore /path/to/backup.enc" >&2
+    echo "Do NOT generate a different key while any signing secrets remain." >&2
+    echo "If you have a recovery backup, use --restore /path/to/backup.enc." >&2
+    echo "Without a backup, the original signing identity might be unrecoverable." >&2
     exit 4
   fi
 fi
@@ -103,11 +121,14 @@ read_backup_password() {
   fi
 }
 
-# Backup is encrypted BEFORE the private key is installed as secrets.
+# By default, only GitHub's encrypted repository secrets hold the key.
+# The optional --backup/--restore paths require an interactive passphrase.
 # GitHub Actions secrets are intentionally unreadable after creation.
-read_backup_password
-export ROAM_RECOVERY_PASSWORD="$backup_pass"
-unset backup_pass
+if [[ "$backup_requested" -eq 1 || -n "$restore_path" ]]; then
+  read_backup_password
+  export ROAM_RECOVERY_PASSWORD="$backup_pass"
+  unset backup_pass
+fi
 
 if [[ -n "$restore_path" ]]; then
   [[ -r "$restore_path" ]] || {
@@ -144,7 +165,7 @@ if [[ -n "$restore_path" ]]; then
     echo "ERROR: Encrypted backup fingerprint does not match its keystore." >&2
     exit 7
   }
-else
+elif [[ "$backup_requested" -eq 1 ]]; then
   printf '%s\n' "$fingerprint" > "$fingerprint_file"
   mkdir -p "$backup_dir"
   chmod 700 "$backup_dir"
@@ -159,7 +180,7 @@ else
     -pass env:ROAM_RECOVERY_PASSWORD -in "$backup_path" |
     tar -tf - >/dev/null
 fi
-unset ROAM_RECOVERY_PASSWORD
+unset ROAM_RECOVERY_PASSWORD 2>/dev/null || :
 
 existing_fingerprint="$(printf '%s\n' "$variables" |
   awk '$1 == "APK_CERT_SHA256" { print $2; exit }')"
@@ -185,18 +206,23 @@ variables="$(gh variable list --repo "$repo")"
 has_secret APK_KEYSTORE_BASE64 &&
   has_secret APK_KEYSTORE_PASSWORD &&
   has_variable APK_CERT_SHA256 || {
-    echo "ERROR: Incomplete GitHub Secrets upload. Restore from your backup." >&2
+    echo "ERROR: Incomplete GitHub Secrets upload." >&2
+    echo "If no backup exists, this identity may be unrecoverable." >&2
     exit 9
   }
 
 echo "SUCCESS: Permanent Android signing identity installed in GitHub."
 echo "Public APK certificate SHA-256: $fingerprint"
-if [[ -z "$restore_path" ]]; then
-  echo "IMPORTANT: Download this ENCRYPTED backup from your Codespace:"
-  echo "$backup_path"
-  echo "Store it securely outside Codespaces and keep the separate passphrase."
-  echo "Codespaces may be deleted, and Actions secrets cannot be exported."
-else
+if [[ -n "$restore_path" ]]; then
   echo "Recovered the original signing identity from your encrypted backup."
+elif [[ "$backup_requested" -eq 1 ]]; then
+  echo "Optional encrypted backup created in the Codespace:"
+  echo "$backup_path"
+  echo "Download it only if you want to keep a recovery copy."
+else
+  echo "No backup was created (default)."
+  echo "GitHub Actions Secrets are the only retained copy of the private key."
+  echo "WARNING: If those secrets are deleted or lost, compatible APK updates"
+  echo "cannot be signed again, and a new certificate requires app reinstall."
 fi
 echo "Now rerun the GitHub Actions build. Do not generate another key."

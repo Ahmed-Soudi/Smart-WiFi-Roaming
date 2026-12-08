@@ -19,10 +19,9 @@ Trial 23 keeps the permanent Android signing identity in GitHub Actions **encryp
 
 1. Create/open your Codespace on the repository's `main` branch (GitHub website → **Code → Codespaces**).
 2. Run `bash scripts/setup-cloud-signing.sh` in its browser terminal. The script authenticates with your GitHub account when needed. You must authorize that access.
-3. Choose a strong **recovery-backup passphrase** at the secure terminal prompt and keep it in a password manager. This is distinct from the keystore password.
-4. The script generates the permanent signing key **in GitHub's cloud**, creates a passphrase-encrypted recovery archive **before** uploading the private key and password to GitHub Actions Secrets, and stores its public SHA-256 certificate fingerprint in GitHub Actions variable `APK_CERT_SHA256`.
-5. **Download the encrypted recovery archive from the path printed by the script** and store it securely outside the Codespace. Codespaces can be deleted. Keep your recovery passphrase separately.
-6. Rerun the build in GitHub Actions. The workflow verifies the keystore's public certificate fingerprint **and the final signed APK certificate fingerprint**. Mismatches fail without publishing an installation ZIP.
+3. The script generates the permanent signing key **in GitHub's cloud**, stores the private key and password in encrypted GitHub Actions Secrets, and saves its public SHA-256 certificate fingerprint in GitHub Actions variable `APK_CERT_SHA256`. **By default, no backup file is created and no recovery passphrase is requested.**
+4. If you specifically want an encrypted recovery backup, use `bash scripts/setup-cloud-signing.sh --backup` during first setup instead. Saving a backup is optional.
+5. Rerun the build in GitHub Actions. The workflow verifies the keystore's public certificate fingerprint **and the final signed APK certificate fingerprint**. Mismatches fail without publishing an installation ZIP.
 
 **Idempotent setup:** if all three GitHub entries already exist, rerunning the setup does not generate or rotate the signing key. If setup is partially completed, it refuses to make a new identity; restore the original key from your encrypted backup:
 
@@ -30,7 +29,7 @@ Trial 23 keeps the permanent Android signing identity in GitHub Actions **encryp
 bash scripts/setup-cloud-signing.sh --restore /path/to/your-backup.enc
 ```
 
-**Why this matters:** both the Android keystore and its password are needed to produce compatible upgrades. GitHub Secrets cannot be read back after saving them, so the encrypted archive is essential for long-term recovery. No private key is checked into this repository, and neither key generation nor signing happens on your phone or PC.
+**Risk of no backup:** both the Android keystore and its password are needed to produce compatible upgrades. GitHub Secrets cannot be read back after saving them. Without a recovery copy, deleting or losing them means the original signing identity cannot be recovered, requiring a new certificate and another app reinstall. No private key is checked into this repository, and neither key generation nor signing happens on your phone or PC.
 
 **One-time Android migration:** older debug-signed companion apps cannot be updated with a different signing identity. After the new release-signed ZIP is built, you may need to manually uninstall **only the companion APK** once (Android Settings), then reboot. Its existing launcher shortcut may disappear for that final migration; all subsequent in-place updates preserve it. The KernelSU module configuration is unaffected.
 
@@ -66,11 +65,11 @@ Wi-Fi toggle syntax is supported by Android 13's Wi-Fi shell service. Trial 17 f
 
 1. In the GitHub repository, select **Code → Codespaces → Create codespace on main**. This opens a Linux development environment in your web browser.
 2. In the Codespace terminal, run `bash scripts/setup-cloud-signing.sh`. The script generates a new private PKCS#12 signing keystore in the cloud, uploads it directly to Actions secrets, saves the public certificate fingerprint as repository Actions variable `APK_CERT_SHA256`, then deletes its temporary keystore.
-3. If the Codespace's default token cannot edit Actions secrets, in that **same Codespace** run `unset GH_TOKEN GITHUB_TOKEN`, then `gh auth login --web --scopes repo` and repeat step 2. Authentication requires your explicit GitHub authorization. Do **not** paste any tokens or private keys in a chat.
+3. The script handles GitHub CLI authentication in the Codespace. Approve access as the repository owner when prompted. Do **not** paste any tokens or private keys in a chat.
 4. Go to **Actions → Build Combined Module and Rootless APK → Run workflow**, selecting `main`. The workflow refuses to build unless both secret values and the expected public fingerprint are configured.
 5. After the green build, install the ZIP in KernelSU. One *final* manual removal of an old debug-signed companion app may be necessary, because Android requires matching signatures. After that, the app updates in place and the home shortcut remains.
 
-Do **not** run the key-generation script on your phone or computer. GitHub's encrypted repository secrets are not readable afterward. **Back up this signing identity securely and separately** before relying on it long-term: if the secret is lost or deleted, seamless updates with the existing app certificate cannot be recovered.
+Do **not** run the key-generation script on your phone or computer. By default it keeps no separate recovery backup. GitHub's encrypted repository secrets cannot be read afterward; if the secrets are lost or deleted, seamless updates with the existing app certificate cannot be recovered. An optional encrypted backup is available with `--backup`.
 
 ## Trial 18: Adaptive RSSI-triggered scanning
 
@@ -195,6 +194,6 @@ Successful connections depend on Android permitting the underlying Wi-Fi operati
 
 GitHub Actions builds the companion APK and Wi-Fi helper into one installable module ZIP **only after permanent signing has been configured**. Debug-signing fallback is disabled to avoid breaking home-screen shortcuts.
 
-Run `bash scripts/setup-cloud-signing.sh` once in GitHub Codespaces to create and back up the release key in the cloud. The mandatory GitHub Actions secrets are `APK_KEYSTORE_BASE64` and `APK_KEYSTORE_PASSWORD`, with public fingerprint stored in Actions variable `APK_CERT_SHA256`. Key alias: `smart-wifi-roaming`.
+Run `bash scripts/setup-cloud-signing.sh` once in GitHub Codespaces to create the release key and save it as GitHub Actions Secrets. The mandatory GitHub Actions secrets are `APK_KEYSTORE_BASE64` and `APK_KEYSTORE_PASSWORD`, with public fingerprint stored in Actions variable `APK_CERT_SHA256`. Key alias: `smart-wifi-roaming`.
 
-Never store a private keystore in this repository. Download and safeguard the encrypted recovery archive printed by the setup script before deleting the Codespace. **No local signing is performed.**
+Never store a private keystore in this repository. The default setup creates **no backup archive**. If GitHub loses its encrypted secrets, a new certificate will be needed, with an app reinstall. **No local signing is performed.**
