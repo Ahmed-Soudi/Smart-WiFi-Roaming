@@ -193,8 +193,8 @@ Successful connections depend on Android permitting the underlying Wi-Fi operati
 
 ## Building and signing
 
-GitHub Actions builds the companion APK and Wi-Fi helper into one installable module ZIP.
+GitHub Actions builds the companion APK and Wi-Fi helper into one installable module ZIP **only after permanent signing has been configured**. Debug-signing fallback is disabled to avoid breaking home-screen shortcuts.
 
-A PC signing key is unnecessary.
+Run `bash scripts/setup-cloud-signing.sh` once in GitHub Codespaces to create and back up the release key in the cloud. The mandatory GitHub Actions secrets are `APK_KEYSTORE_BASE64` and `APK_KEYSTORE_PASSWORD`, with public fingerprint stored in Actions variable `APK_CERT_SHA256`. Key alias: `smart-wifi-roaming`.
 
-Optional persistent signing secrets are `APK_KEYSTORE_BASE64` and `APK_KEYSTORE_PASSWORD`, with key alias `smart-wifi-roaming`.
+Never store a private keystore in this repository. Download and safeguard the encrypted recovery archive printed by the setup script before deleting the Codespace. **No local signing is performed.**
