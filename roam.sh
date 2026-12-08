@@ -446,12 +446,16 @@ if [ "$1" = once ]; then
   run_locked_check once
 
 elif [ "$1" = daemon ]; then
+  . "$MODDIR/schedule.sh"
   log 'Roaming daemon started; first check runs immediately when Wi-Fi is ready'
 
   startup_uptime=$(uptime_seconds)
 
   while module_is_active; do
-    run_locked_check daemon
+    schedule_tick
+    if [ "$SCHEDULE_BLOCKED" != 1 ]; then
+      run_locked_check daemon
+    fi
 
     . "$CONF" 2>/dev/null
     sleep_seconds=${INTERVAL:-30}
@@ -488,6 +492,9 @@ elif [ "$1" = daemon ]; then
       fi
     fi
 
+    if [ "$SCHEDULE_BLOCKED" = 1 ] && [ "$sleep_seconds" -lt 30 ]; then
+      sleep_seconds=30
+    fi
     sleep "$sleep_seconds"
   done
 

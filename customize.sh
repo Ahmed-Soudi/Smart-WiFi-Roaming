@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 20: GitHub cloud-only signing and safe companion upgrades'
+ui_print '- Smart Wi-Fi Roaming Trial 21: Wi-Fi calendar off/on schedule'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"

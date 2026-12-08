@@ -33,6 +33,9 @@ publish() {
   call_bridge publish \
     --arg "${ENABLED:-1}:${AUTO_RECONNECT:-1}:${THRESHOLD:-60}:${INTERVAL:-30}:${COOLDOWN:-60}:${PAUSE_WHILE_CHARGING:-1}" \
     >/dev/null
+
+  # New settings use a separate method for backward compatibility.
+  call_bridge publishSchedule     --arg "${SCHEDULE_ENABLED:-0}:${SCHEDULE_MODE:-WEEKLY}:${SCHEDULE_DATE:-20261208}:${SCHEDULE_START:-2300}:${SCHEDULE_END:-0700}:${SCHEDULE_DAYS:-1111111}"     >/dev/null
 }
 
 set_config() {
@@ -103,10 +106,48 @@ set_config() {
   return 0
 }
 
+
+set_schedule() {
+  enabled=$1 mode=$2 sched_date=$3 sched_start=$4 sched_end=$5 sched_days=$6
+  case "$enabled" in 0|1) ;; *) return 1 ;; esac
+  case "$mode" in ONCE|WEEKLY) ;; *) return 1 ;; esac
+  case "$sched_date" in [0-9][0-9][0-9][0-9][0-1][0-9][0-3][0-9]) ;; *) return 1 ;; esac
+  case "$sched_start" in [0-2][0-9][0-5][0-9]) ;; *) return 1 ;; esac
+  case "$sched_end" in [0-2][0-9][0-5][0-9]) ;; *) return 1 ;; esac
+  [ "$sched_start" != "$sched_end" ] || return 1
+  case "$sched_days" in [01][01][01][01][01][01][01]) ;; *) return 1 ;; esac
+  [ "$mode" != WEEKLY ] || [ "$sched_days" != 0000000 ] || return 1
+  tmp="$CONF.tmp.schedule.$"
+  umask 077
+  awk -F '=' '$1 !~ /^SCHEDULE_(ENABLED|MODE|DATE|START|END|DAYS)$/ { print }' "$CONF" > "$tmp" || {
+    rm -f "$tmp"; return 1
+  }
+  printf 'SCHEDULE_ENABLED=%s\nSCHEDULE_MODE=%s\nSCHEDULE_DATE=%s\nSCHEDULE_START=%s\nSCHEDULE_END=%s\nSCHEDULE_DAYS=%s\n' \
+    "$enabled" "$mode" "$sched_date" "$sched_start" "$sched_end" "$sched_days" >> "$tmp" || {
+    rm -f "$tmp"; return 1
+  }
+  chmod 600 "$tmp" && mv -f "$tmp" "$CONF" || {
+    rm -f "$tmp"; return 1
+  }
+}
+
 process_command() {
   command=$1
 
   case "$command" in
+    SCHEDULE:*)
+      rest=${command#SCHEDULE:}
+      previous_ifs=$IFS
+      IFS=:
+      set -- $rest
+      IFS=$previous_ifs
+      if [ "$#" -eq 6 ] && set_schedule "$@"; then
+        echo "$(date '+%Y-%m-%d %H:%M:%S') Bridge: calendar schedule updated" >> "$LOG"
+        report 'Wi-Fi calendar schedule saved.'
+      else
+        report 'Invalid Wi-Fi calendar schedule.'
+      fi
+      ;;
     SET:*)
       rest=${command#SET:}
       key=${rest%%:*}

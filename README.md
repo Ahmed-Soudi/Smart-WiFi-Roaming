@@ -11,6 +11,24 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 21: Wi-Fi calendar OFF/ON scheduling
+
+The root module now supports two kinds of Wi-Fi schedule through the companion app:
+
+- **Calendar date:** select one exact date, OFF time and ON time.
+- **Every week:** choose any combination of Monday through Sunday, plus OFF and ON times. Each selected day is when its OFF window **starts**.
+- The ON time can be earlier than the OFF time; for example, **Monday 23:00 → Tuesday 07:00**.
+- **Schedule disabled by default.** No Wi-Fi toggling occurs until enabled and saved in the app.
+- The module uses your **phone's local time**, and checks the schedule during its existing roaming daemon loop. It needs no background companion process or Android calendar permission.
+- At the start of a window, if Wi-Fi is ON the root module turns it OFF with `cmd wifi set-wifi-enabled disabled`. At the end it turns Wi-Fi ON **only if the module previously turned it off**. If Wi-Fi was manually OFF beforehand, it remains OFF.
+- If you manually turn Wi-Fi ON while a scheduled window is active, this overrides the OFF window until the next occurrence.
+- Disabling or editing an active schedule releases its OFF state. Charging-pause only affects roaming scans, **not** explicit Wi-Fi calendar events.
+- The schedule is stored in `/data/adb/wifi_smart_roam.conf`, survives upgrades and reboot, and is checked even when the companion app is closed. The ownership marker is `/data/adb/wifi_smart_roam.schedule.state`.
+
+**Note:** Schedule transitions are approximate, occurring at the next daemon check (normally within the set check interval; while Wi-Fi is scheduled OFF, within approximately 30 seconds). Transitions while the phone is powered off or root/module service unavailable cannot execute; the daemon reconciles the schedule when it next runs. An inactive root module cannot turn Wi-Fi back ON.
+
+Wi-Fi toggle syntax is supported by Android 13's Wi-Fi shell service. Trial 17 file-lock handling and Trial 18 adaptive scanning are unchanged.
+
 ## Trial 20: GitHub cloud-only permanent signing
 
 **No local signing on Android or a PC.** Generate the permanent Android release-signing key **once in GitHub Codespaces**, store the private key and password as encrypted **GitHub Actions repository secrets**, and sign all later builds automatically on **GitHub-hosted Actions runners**.

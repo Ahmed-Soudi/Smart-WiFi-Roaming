@@ -2,16 +2,24 @@
 package com.soudi.wifiroam;
 
 import android.app.Activity;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.util.Calendar;
+import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private static final int MIN_INTERVAL = 10;
@@ -25,6 +33,21 @@ public final class MainActivity extends Activity {
     private Switch roaming;
     private Switch reconnect;
     private Switch pauseCharging;
+    private Switch scheduleEnabled;
+    private RadioGroup scheduleMode;
+    private RadioButton scheduleOnce;
+    private RadioButton scheduleWeekly;
+    private Button scheduleDateButton;
+    private Button scheduleOffButton;
+    private Button scheduleOnButton;
+    private LinearLayout scheduleDaysContainer;
+    private final CheckBox[] scheduleDays = new CheckBox[7];
+    private TextView scheduleStatus;
+    private String scheduleDate;
+    private String scheduleOff = "2300";
+    private String scheduleOn = "0700";
+    private boolean scheduleDirty;
+    private String schedulePending = null;
     private SeekBar threshold;
     private SeekBar interval;
     private SeekBar cooldown;
@@ -150,7 +173,105 @@ public final class MainActivity extends Activity {
                 "Failures can retry at the next check.");
         root.addView(hint);
 
-        button(root, "Reload settings", this::refresh);
+
+        TextView calendarTitle = new TextView(this);
+        calendarTitle.setText("Wi-Fi calendar");
+        calendarTitle.setTextSize(21);
+        calendarTitle.setTypeface(null, Typeface.BOLD);
+        root.addView(calendarTitle);
+
+        TextView calendarHint = new TextView(this);
+        calendarHint.setText(
+            "Automatically turn Wi-Fi OFF and back ON. Choose a date " +
+            "or recurring weekdays. Schedule is OFF until you enable it. " +
+            "All times use this phone's local timezone.");
+        root.addView(calendarHint);
+
+        scheduleEnabled = new Switch(this);
+        scheduleEnabled.setText("Enable Wi-Fi schedule");
+        root.addView(scheduleEnabled);
+
+        scheduleMode = new RadioGroup(this);
+        scheduleMode.setOrientation(RadioGroup.HORIZONTAL);
+        scheduleOnce = new RadioButton(this);
+        scheduleOnce.setId(View.generateViewId());
+        scheduleOnce.setText("Calendar date");
+        scheduleWeekly = new RadioButton(this);
+        scheduleWeekly.setId(View.generateViewId());
+        scheduleWeekly.setText("Every week");
+        scheduleMode.addView(scheduleOnce);
+        scheduleMode.addView(scheduleWeekly);
+        root.addView(scheduleMode);
+        scheduleWeekly.setChecked(true);
+
+        Calendar today = Calendar.getInstance();
+        scheduleDate = String.format(Locale.US, "%04d%02d%02d",
+                today.get(Calendar.YEAR),
+                today.get(Calendar.MONTH) + 1,
+                today.get(Calendar.DAY_OF_MONTH));
+
+        scheduleDateButton = new Button(this);
+        root.addView(scheduleDateButton);
+        scheduleDateButton.setOnClickListener(view -> {
+            int year = Integer.parseInt(scheduleDate.substring(0, 4));
+            int month = Integer.parseInt(scheduleDate.substring(4, 6)) - 1;
+            int day = Integer.parseInt(scheduleDate.substring(6, 8));
+            new DatePickerDialog(this, (picker, y, m, d) -> {
+                scheduleDate = String.format(Locale.US, "%04d%02d%02d",
+                        y, m + 1, d);
+                markScheduleDirty();
+                updateScheduleLabels();
+            }, year, month, day).show();
+        });
+
+        scheduleDaysContainer = new LinearLayout(this);
+        scheduleDaysContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(scheduleDaysContainer);
+
+        TextView repeatTitle = new TextView(this);
+        repeatTitle.setText("Repeat on these days:");
+        scheduleDaysContainer.addView(repeatTitle);
+        String[] dayNames = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+        for (int rowNumber = 0; rowNumber < 2; rowNumber++) {
+            LinearLayout dayRow = new LinearLayout(this);
+            dayRow.setOrientation(LinearLayout.HORIZONTAL);
+            scheduleDaysContainer.addView(dayRow);
+            for (int i = rowNumber * 4; i < Math.min(7, (rowNumber + 1) * 4); i++) {
+                CheckBox day = new CheckBox(this);
+                day.setText(dayNames[i]);
+                day.setChecked(true);
+                scheduleDays[i] = day;
+                dayRow.addView(day);
+                day.setOnCheckedChangeListener((view, checked) -> markScheduleDirty());
+            }
+        }
+
+        scheduleOffButton = new Button(this);
+        root.addView(scheduleOffButton);
+        scheduleOffButton.setOnClickListener(view -> pickScheduleTime(true));
+
+        scheduleOnButton = new Button(this);
+        root.addView(scheduleOnButton);
+        scheduleOnButton.setOnClickListener(view -> pickScheduleTime(false));
+
+        scheduleStatus = new TextView(this);
+        scheduleStatus.setText("Schedule disabled. Set your calendar and save.");
+        root.addView(scheduleStatus);
+        button(root, "Save Wi-Fi schedule", this::saveSchedule);
+
+        scheduleEnabled.setOnCheckedChangeListener(
+                (view, checked) -> markScheduleDirty());
+        scheduleMode.setOnCheckedChangeListener((group, id) -> {
+            markScheduleDirty();
+            updateScheduleLabels();
+        });
+        updateScheduleLabels();
+
+        button(root, "Reload settings", () -> {
+            scheduleDirty = false;
+            schedulePending = null;
+            refresh();
+        });
         button(root, "Run one check now", () -> enqueue("CHECK"));
         button(root, "Show recent log", () -> enqueue("LOG"));
 
@@ -233,6 +354,69 @@ public final class MainActivity extends Activity {
         });
     }
 
+
+    private void markScheduleDirty() {
+        if (!loading) {
+            scheduleDirty = true;
+            if (scheduleStatus != null)
+                scheduleStatus.setText("Unsaved schedule changes. Tap Save Wi-Fi schedule.");
+        }
+    }
+
+    private void updateScheduleLabels() {
+        if (scheduleDateButton == null) return;
+        scheduleDateButton.setText("Date: " +
+            scheduleDate.substring(0, 4) + "-" +
+            scheduleDate.substring(4, 6) + "-" +
+            scheduleDate.substring(6, 8));
+        scheduleOffButton.setText("Turn Wi-Fi OFF at " +
+            scheduleOff.substring(0, 2) + ":" + scheduleOff.substring(2));
+        scheduleOnButton.setText("Turn Wi-Fi ON at " +
+            scheduleOn.substring(0, 2) + ":" + scheduleOn.substring(2));
+        boolean once = scheduleOnce.isChecked();
+        scheduleDateButton.setVisibility(once ? View.VISIBLE : View.GONE);
+        scheduleDaysContainer.setVisibility(once ? View.GONE : View.VISIBLE);
+    }
+
+    private void pickScheduleTime(boolean off) {
+        String time = off ? scheduleOff : scheduleOn;
+        int hour = Integer.parseInt(time.substring(0, 2));
+        int minute = Integer.parseInt(time.substring(2));
+        new TimePickerDialog(this, (picker, h, m) -> {
+            String picked = String.format(Locale.US, "%02d%02d", h, m);
+            if (off) scheduleOff = picked;
+            else scheduleOn = picked;
+            markScheduleDirty();
+            updateScheduleLabels();
+        }, hour, minute, true).show();
+    }
+
+    private String schedulePayload() {
+        StringBuilder mask = new StringBuilder();
+        for (CheckBox box : scheduleDays)
+            mask.append(box.isChecked() ? '1' : '0');
+        return "SCHEDULE:" + (scheduleEnabled.isChecked() ? "1" : "0") +
+            ":" + (scheduleOnce.isChecked() ? "ONCE" : "WEEKLY") +
+            ":" + scheduleDate + ":" + scheduleOff + ":" + scheduleOn +
+            ":" + mask.toString();
+    }
+
+    private void saveSchedule() {
+        if (scheduleOff.equals(scheduleOn)) {
+            scheduleStatus.setText("Choose different OFF and ON times.");
+            return;
+        }
+        String payload = schedulePayload();
+        if (scheduleWeekly.isChecked() && payload.endsWith(":0000000")) {
+            scheduleStatus.setText("Select at least one weekday.");
+            return;
+        }
+        schedulePending = payload;
+        scheduleDirty = true;
+        enqueue(payload);
+        scheduleStatus.setText("Saving calendar through the root module...");
+    }
+
     private void button(LinearLayout parent, String title, Runnable task) {
         Button button = new Button(this);
         button.setText(title);
@@ -282,6 +466,13 @@ public final class MainActivity extends Activity {
             threshold.setEnabled(ready);
             interval.setEnabled(ready);
             cooldown.setEnabled(ready);
+            scheduleEnabled.setEnabled(ready);
+            scheduleOnce.setEnabled(ready);
+            scheduleWeekly.setEnabled(ready);
+            scheduleDateButton.setEnabled(ready);
+            scheduleOffButton.setEnabled(ready);
+            scheduleOnButton.setEnabled(ready);
+            for (CheckBox day : scheduleDays) day.setEnabled(ready);
 
             if (ready) {
                 loading = true;
@@ -290,6 +481,45 @@ public final class MainActivity extends Activity {
                     reconnect.setChecked(state.getInt("AUTO_RECONNECT", 1) == 1);
                     pauseCharging.setChecked(
                             state.getInt("PAUSE_WHILE_CHARGING", 1) == 1);
+
+                    String publishedSchedule = "SCHEDULE:" +
+                        state.getInt("SCHEDULE_ENABLED", 0) + ":" +
+                        state.getString("SCHEDULE_MODE", "WEEKLY") + ":" +
+                        state.getString("SCHEDULE_DATE", "20261208") + ":" +
+                        state.getString("SCHEDULE_START", "2300") + ":" +
+                        state.getString("SCHEDULE_END", "0700") + ":" +
+                        state.getString("SCHEDULE_DAYS", "1111111");
+
+                    if (schedulePending != null &&
+                            publishedSchedule.equals(schedulePending)) {
+                        schedulePending = null;
+                        scheduleDirty = false;
+                        scheduleStatus.setText("Wi-Fi calendar schedule saved.");
+                    }
+
+                    if (!scheduleDirty) {
+                        scheduleEnabled.setChecked(
+                            state.getInt("SCHEDULE_ENABLED", 0) == 1);
+                        if ("ONCE".equals(state.getString("SCHEDULE_MODE", "WEEKLY")))
+                            scheduleOnce.setChecked(true);
+                        else
+                            scheduleWeekly.setChecked(true);
+                        scheduleDate = state.getString("SCHEDULE_DATE", scheduleDate);
+                        scheduleOff = state.getString("SCHEDULE_START", "2300");
+                        scheduleOn = state.getString("SCHEDULE_END", "0700");
+                        String mask = state.getString("SCHEDULE_DAYS", "1111111");
+                        if (mask.length() == 7) {
+                            for (int i = 0; i < 7; i++)
+                                scheduleDays[i].setChecked(mask.charAt(i) == '1');
+                        }
+                        updateScheduleLabels();
+                        if (schedulePending == null && !scheduleDirty) {
+                            scheduleStatus.setText(
+                                scheduleEnabled.isChecked()
+                                    ? "Schedule enabled. Times use your device clock."
+                                    : "Schedule disabled.");
+                        }
+                    }
 
                     if (!draggingThreshold) {
                         int value = Math.max(1, Math.min(100,
@@ -342,6 +572,13 @@ public final class MainActivity extends Activity {
             threshold.setEnabled(false);
             interval.setEnabled(false);
             cooldown.setEnabled(false);
+            scheduleEnabled.setEnabled(false);
+            scheduleOnce.setEnabled(false);
+            scheduleWeekly.setEnabled(false);
+            scheduleDateButton.setEnabled(false);
+            scheduleOffButton.setEnabled(false);
+            scheduleOnButton.setEnabled(false);
+            for (CheckBox day : scheduleDays) day.setEnabled(false);
             output.setText("Bridge error: " + e.getMessage());
         }
     }

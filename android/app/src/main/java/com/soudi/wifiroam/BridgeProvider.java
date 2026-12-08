@@ -9,6 +9,9 @@ import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Process;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 
 public final class BridgeProvider extends ContentProvider {
     public static final Uri URI =
@@ -51,11 +54,46 @@ public final class BridgeProvider extends ContentProvider {
                seconds % 5 == 0 ? seconds : -1;
     }
 
+
+    // enabled:mode:YYYYMMDD:HHMM:HHMM:Mon..Sun bitmap
+    private static boolean validSchedule(String value) {
+        if (value == null) return false;
+        String[] parts = value.split(":", -1);
+        if (parts.length != 6 ||
+                !parts[0].matches("[01]") ||
+                !parts[1].matches("ONCE|WEEKLY") ||
+                !parts[2].matches("[0-9]{8}") ||
+                !parts[3].matches("[0-9]{4}") ||
+                !parts[4].matches("[0-9]{4}") ||
+                !parts[5].matches("[01]{7}")) return false;
+
+        try {
+            LocalDate.parse(parts[2], DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+
+        for (int i = 3; i <= 4; i++) {
+            int hour = Integer.parseInt(parts[i].substring(0, 2));
+            int minute = Integer.parseInt(parts[i].substring(2, 4));
+            if (hour > 23 || minute > 59) return false;
+        }
+        if (parts[3].equals(parts[4])) return false;
+        if ("WEEKLY".equals(parts[1]) && "0000000".equals(parts[5]))
+            return false;
+        return true;
+    }
+
     private static boolean validRequest(String value) {
         if (value == null) return false;
 
         if ("CHECK".equals(value) ||
             "LOG".equals(value)) return true;
+
+        if (value.startsWith("SCHEDULE:")) {
+            return validSchedule(
+                value.substring("SCHEDULE:".length()));
+        }
 
         if (value.matches(
                 "SET:(ENABLED|AUTO_RECONNECT|PAUSE_WHILE_CHARGING):[01]"))
@@ -136,6 +174,19 @@ public final class BridgeProvider extends ContentProvider {
                 result.putInt(
                     "PAUSE_WHILE_CHARGING",
                     p.getInt("PAUSE_WHILE_CHARGING", 1));
+
+                result.putInt("SCHEDULE_ENABLED",
+                    p.getInt("SCHEDULE_ENABLED", 0));
+                result.putString("SCHEDULE_MODE",
+                    p.getString("SCHEDULE_MODE", "WEEKLY"));
+                result.putString("SCHEDULE_DATE",
+                    p.getString("SCHEDULE_DATE", "20261208"));
+                result.putString("SCHEDULE_START",
+                    p.getString("SCHEDULE_START", "2300"));
+                result.putString("SCHEDULE_END",
+                    p.getString("SCHEDULE_END", "0700"));
+                result.putString("SCHEDULE_DAYS",
+                    p.getString("SCHEDULE_DAYS", "1111111"));
 
                 result.putString(
                     "log",
@@ -244,6 +295,24 @@ public final class BridgeProvider extends ContentProvider {
                             System.currentTimeMillis())
                         .commit());
 
+                return result;
+
+            case "publishSchedule":
+                if (!validSchedule(arg)) {
+                    result.putBoolean("ok", false);
+                    return result;
+                }
+                String[] calendar = arg.split(":", -1);
+                result.putBoolean("ok",
+                    p.edit()
+                        .putInt("SCHEDULE_ENABLED",
+                            Integer.parseInt(calendar[0]))
+                        .putString("SCHEDULE_MODE", calendar[1])
+                        .putString("SCHEDULE_DATE", calendar[2])
+                        .putString("SCHEDULE_START", calendar[3])
+                        .putString("SCHEDULE_END", calendar[4])
+                        .putString("SCHEDULE_DAYS", calendar[5])
+                        .commit());
                 return result;
 
             case "report":
