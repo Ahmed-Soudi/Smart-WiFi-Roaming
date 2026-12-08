@@ -295,10 +295,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in module.prop customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh uninstall.sh bin/classes.dex; do
+          for file in module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh bin/classes.dex; do
             test -s "$file"
           done
-          for script in customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh uninstall.sh; do
+          for script in customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh; do
             bash -n "$script"
           done
           grep -qx 'id=wifi_smart_roam' module.prop
@@ -324,15 +324,15 @@ jobs:
             exit 1
           fi
           mkdir -p dist/module
-          cp module.prop customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh uninstall.sh README.md dist/module/
+          cp module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh README.md dist/module/
           mkdir -p dist/module/bin
           cp bin/classes.dex dist/module/bin/classes.dex
           cp "$APK" dist/module/manager.apk
           chmod 755 dist/module/service.sh dist/module/action.sh \
-                    dist/module/roam.sh dist/module/bridge.sh dist/module/install-app.sh dist/module/uninstall.sh
+                    dist/module/roam.sh dist/module/schedule.sh dist/module/bridge.sh dist/module/install-app.sh dist/module/uninstall.sh
 
           (cd dist/module && zip -q -9 ../Smart-WiFi-Roaming.zip \
-            module.prop customize.sh service.sh action.sh roam.sh bridge.sh install-app.sh uninstall.sh README.md manager.apk bin/classes.dex)
+            module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh README.md manager.apk bin/classes.dex)
 
           unzip -t dist/Smart-WiFi-Roaming.zip
 
@@ -340,7 +340,7 @@ jobs:
           import zipfile
           with zipfile.ZipFile('dist/Smart-WiFi-Roaming.zip') as z:
               required = {'module.prop','customize.sh','service.sh','action.sh',
-                          'roam.sh','bridge.sh','install-app.sh','uninstall.sh','manager.apk',
+                          'roam.sh','schedule.sh','bridge.sh','install-app.sh','uninstall.sh','manager.apk',
                           'bin/classes.dex'}
               assert required.issubset(z.namelist()), 'Missing module files'
               with z.open('bin/classes.dex') as f:
