@@ -11,6 +11,12 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 22: Manual override and ON confirmation
+
+The Wi-Fi calendar now honors a manual Wi-Fi ON even when the scheduled OFF window began with Wi-Fi already switched off. It records this as an override until the next occurrence, rather than continuing to block roaming.
+
+When the scheduled OFF window ends, the module verifies Wi-Fi actually became enabled before clearing its ownership marker. If Android has not enabled Wi-Fi yet, it retries at the next check rather than silently losing the pending restore. It never restores Wi-Fi that was already manually off at the beginning of a window.
+
 ## Trial 21: Wi-Fi calendar OFF/ON scheduling
 
 The root module now supports two kinds of Wi-Fi schedule through the companion app:

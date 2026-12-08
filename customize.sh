@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 21: Wi-Fi calendar off/on schedule'
+ui_print '- Smart Wi-Fi Roaming Trial 22: Wi-Fi calendar with safe manual overrides'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"

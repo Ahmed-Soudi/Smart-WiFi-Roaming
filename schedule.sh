@@ -79,7 +79,15 @@ schedule_tick() {
     if [ "$marker_window" = "$SCHEDULE_WINDOW_KEY" ]; then
       case "$marker_type" in
         OVERRIDE) return ;;
-        MANUAL) SCHEDULE_BLOCKED=1; return ;;
+        MANUAL)
+          if schedule_wifi_enabled; then
+            schedule_save_marker OVERRIDE "$SCHEDULE_WINDOW_KEY"
+            log 'Wi-Fi schedule: user manually enabled Wi-Fi, skipping this window'
+          else
+            SCHEDULE_BLOCKED=1
+          fi
+          return
+          ;;
         OFF)
           if schedule_wifi_enabled; then
             schedule_save_marker OVERRIDE "$SCHEDULE_WINDOW_KEY"
@@ -116,6 +124,11 @@ schedule_tick() {
   if [ "$marker_type" = OFF ] && ! schedule_wifi_enabled; then
     if ! cmd wifi set-wifi-enabled enabled >/dev/null 2>&1; then
       log 'Wi-Fi schedule: could not restore Wi-Fi; retrying'
+      return
+    fi
+    sleep 1
+    if ! schedule_wifi_enabled; then
+      log 'Wi-Fi schedule: Wi-Fi ON not yet confirmed; retrying'
       return
     fi
     log 'Wi-Fi schedule: ON after scheduled OFF window'
