@@ -11,6 +11,18 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 24: Boot-time auto-reconnect works while charging
+
+With **Pause while charging** enabled, the root module now allows the **initial automatic Wi-Fi reconnection on boot**, even when the charger is connected. Once any saved Wi-Fi connects (including an Android-native connection), it restores the normal charging pause, so no ordinary roaming or repeated network switching occurs while charging.
+
+- This exception only applies to a root daemon started during early boot, with **Auto reconnect enabled** and Wi-Fi switched ON.
+- It remains available for up to five minutes from the initial daemon start to handle Wi-Fi services that come online late. It ends immediately after Wi-Fi connects.
+- It does **not** turn Wi-Fi ON when you or a calendar schedule switched it OFF. A scheduled Wi-Fi OFF window continues taking precedence.
+- Restarting the module long after boot does not recreate the boot exception. Manual one-time checks still respect charging pause.
+- Your 90% RSSI threshold, configured scan interval, charging toggle, calendar, rootless app, and permanent GitHub signing identity are unchanged.
+
+Check the log for `BOOT: charger exemption active for first auto-reconnect only` and `BOOT: Wi-Fi connected; normal charging pause restored` (or the expiration message). The grace period is measured using device uptime, not wall-clock time.
+
 ## Trial 23: Durable cloud-only APK signing and recovery
 
 Trial 23 keeps the permanent Android signing identity in GitHub Actions **encrypted repository secrets**. It no longer creates a different debug key on each build and never silently uninstalls the companion app.

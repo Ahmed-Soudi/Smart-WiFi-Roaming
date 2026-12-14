@@ -128,6 +128,62 @@ jobs:
           echo 'PASS: RSSI gating, weak retry, worsening signal, forced scan, reconnect'
           RSSI_TEST
 
+      - name: Test charging pause exemption during boot auto-reconnect
+        shell: bash
+        run: |
+          set -euo pipefail
+          mksh <<'BOOT_TEST'
+          . ./roam.sh
+          AUTO_RECONNECT=1
+          PAUSE_WHILE_CHARGING=1
+          BOOT_RECONNECT_PENDING=1
+          BOOT_RECONNECT_DEADLINE=400
+          BOOT_RECONNECT_LOGGED=0
+          POWER_PAUSED=0
+          NOW=100
+          WIFI_STATUS='Wifi is enabled'
+          cmd() {
+            [[ "$1 $2" = 'wifi status' ]] &&
+              printf '%s\n' "$WIFI_STATUS"
+          }
+          uptime_seconds() { printf '%s\n' "$NOW"; }
+          is_charging() { return 0; }
+          log() { :; }
+
+          pause_if_charging && exit 1
+          [[ "$BOOT_RECONNECT_PENDING" = 1 && "$POWER_PAUSED" = 0 ]] || exit 2
+
+          WIFI_STATUS='Wifi is enabled
+          Wifi is connected to "Home"'
+          pause_if_charging || exit 3
+          [[ "$BOOT_RECONNECT_PENDING" = 0 && "$POWER_PAUSED" = 1 ]] || exit 4
+
+          WIFI_STATUS='Wifi is enabled'
+          pause_if_charging || exit 5
+
+          BOOT_RECONNECT_PENDING=1
+          WIFI_STATUS='Wifi is disabled'
+          pause_if_charging || exit 6
+
+          WIFI_STATUS='Wifi is enabled'
+          NOW=401
+          pause_if_charging || exit 7
+          [[ "$BOOT_RECONNECT_PENDING" = 0 ]] || exit 8
+
+          BOOT_RECONNECT_PENDING=0
+          NOW=100
+          pause_if_charging || exit 9
+
+          BOOT_RECONNECT_PENDING=1
+          AUTO_RECONNECT=0
+          pause_if_charging || exit 10
+
+          PAUSE_WHILE_CHARGING=0
+          pause_if_charging && exit 11
+
+          echo 'PASS: boot reconnect, association, timeout, Wi-Fi OFF, charging controls'
+          BOOT_TEST
+
       - name: Test Wi-Fi calendar scheduling and overnight windows
         shell: bash
         run: |

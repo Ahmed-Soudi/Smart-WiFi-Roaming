@@ -11,6 +11,9 @@ LAST_WEAK_SCAN_AT=0
 LAST_WEAK_SCAN_RSSI=0
 LAST_WEAK_SCAN_SSID=
 WEAK_SCAN_BACKOFF=20
+BOOT_RECONNECT_PENDING=0
+BOOT_RECONNECT_DEADLINE=0
+BOOT_RECONNECT_LOGGED=0
 
 # A disabled, removed, or uninstalled module must stop initiating work.
 module_is_active() {
@@ -53,6 +56,39 @@ is_charging() {
   return 1
 }
 
+
+# The FIRST auto-reconnect after real device boot is permitted while
+# charging. This exception ends when Wi-Fi connects or grace expires.
+# A later module restart cannot manufacture a new boot grace period.
+boot_reconnect_exempt() {
+  [ "${BOOT_RECONNECT_PENDING:-0}" = 1 ] || return 1
+  [ "${AUTO_RECONNECT:-0}" = 1 ] || return 1
+
+  boot_up=$(uptime_seconds)
+  if [ "$boot_up" -ge "${BOOT_RECONNECT_DEADLINE:-0}" ]; then
+    BOOT_RECONNECT_PENDING=0
+    log 'BOOT: reconnect window expired; normal charging pause applies'
+    return 1
+  fi
+
+  boot_status=$(cmd wifi status 2>/dev/null)
+  if printf '%s\n' "$boot_status" |
+     grep -Fq 'Wifi is connected to "'; then
+    BOOT_RECONNECT_PENDING=0
+    log 'BOOT: Wi-Fi connected; normal charging pause restored'
+    return 1
+  fi
+
+  # Wi-Fi explicitly OFF is never enabled by this exemption.
+  printf '%s\n' "$boot_status" | grep -q 'Wifi is enabled' || return 1
+
+  if [ "$BOOT_RECONNECT_LOGGED" != 1 ]; then
+    log 'BOOT: charger exemption active for first auto-reconnect only'
+    BOOT_RECONNECT_LOGGED=1
+  fi
+  return 0
+}
+
 pause_if_charging() {
   # Power-bank override: setting OFF bypasses all charger checks.
   if [ "${PAUSE_WHILE_CHARGING:-1}" != 1 ]; then
@@ -64,6 +100,12 @@ pause_if_charging() {
   fi
 
   if is_charging; then
+    # Only a disconnected boot-time auto-reconnect bypasses charging.
+    if boot_reconnect_exempt; then
+      POWER_PAUSED=0
+      return 1
+    fi
+
     if [ "$POWER_PAUSED" != 1 ]; then
       log 'PAUSED: charger connected; skipping Wi-Fi scans and switches (Wi-Fi stays on)'
     fi
@@ -450,6 +492,13 @@ elif [ "$1" = daemon ]; then
   log 'Roaming daemon started; first check runs immediately when Wi-Fi is ready'
 
   startup_uptime=$(uptime_seconds)
+
+  # Grace lasts for five minutes after early startup, or until Wi-Fi connects.
+  # Do not grant it for a late restart hours after boot.
+  if [ "$startup_uptime" -lt 600 ]; then
+    BOOT_RECONNECT_PENDING=1
+    BOOT_RECONNECT_DEADLINE=$((startup_uptime + 300))
+  fi
 
   while module_is_active; do
     schedule_tick
