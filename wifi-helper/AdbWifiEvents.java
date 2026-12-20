@@ -7,10 +7,17 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import java.lang.reflect.Method;
+import java.lang.reflect.Constructor;
+import android.app.Instrumentation;
 import java.io.File;
 
 /** Privileged module process. Listens for Android Wi-Fi events without scanning or polling. */
 public final class AdbWifiEvents {
+    // Strong references keep the framework's receiver dispatcher alive.
+    private static Object dispatcher;
+    private static Object receiverToken;
+    private static Object activityManager;
+
     private static Context systemContext() throws Exception {
         Class<?> at = Class.forName("android.app.ActivityThread");
         Method systemMain = at.getDeclaredMethod("systemMain");
@@ -19,6 +26,50 @@ public final class AdbWifiEvents {
         Method get = at.getDeclaredMethod("getSystemContext");
         get.setAccessible(true);
         return (Context) get.invoke(thread);
+    }
+
+    // ContextImpl normally supplies an IApplicationThread belonging to an
+    // APK process registered with ActivityManager. app_process is not such a
+    // process. Register this root process with a null application thread,
+    // letting ActivityManager use the real Binder caller UID/PID.
+    private static void register(Context context, Handler handler,
+            BroadcastReceiver receiver, IntentFilter filter) throws Exception {
+        Class<?> rd = Class.forName("android.app.LoadedApk$ReceiverDispatcher");
+        Constructor<?> constructor = rd.getDeclaredConstructor(BroadcastReceiver.class,
+            Context.class, Handler.class, Instrumentation.class, boolean.class);
+        constructor.setAccessible(true);
+        dispatcher = constructor.newInstance(receiver, context, handler, null, true);
+        Method getReceiver = rd.getDeclaredMethod("getIIntentReceiver");
+        getReceiver.setAccessible(true);
+        receiverToken = getReceiver.invoke(dispatcher);
+        Class<?> am = Class.forName("android.app.ActivityManager");
+        Method getService = am.getDeclaredMethod("getService");
+        getService.setAccessible(true);
+        activityManager = getService.invoke(null);
+        Class<?> iam = Class.forName("android.app.IActivityManager");
+        Class<?> appThread = Class.forName("android.app.IApplicationThread");
+        Class<?> intentReceiver = Class.forName("android.content.IIntentReceiver");
+        if (Build.VERSION.SDK_INT >= 31) {
+            Method method = iam.getMethod("registerReceiverWithFeature",
+                appThread, String.class, String.class, String.class, intentReceiver,
+                IntentFilter.class, String.class, int.class, int.class);
+            method.invoke(activityManager, null, null, null, "wifi_smart_roam.adb",
+                receiverToken, filter, null, 0,
+                Build.VERSION.SDK_INT >= 33 ? Context.RECEIVER_EXPORTED : 0);
+        } else {
+            Method method = iam.getMethod("registerReceiver", appThread, String.class,
+                intentReceiver, IntentFilter.class, String.class, int.class, int.class);
+            method.invoke(activityManager, null, null, receiverToken, filter, null, 0, 0);
+        }
+    }
+
+    private static void unregister() {
+        if (receiverToken == null || activityManager == null) return;
+        try {
+            Class<?> iam = Class.forName("android.app.IActivityManager");
+            iam.getMethod("unregisterReceiver", Class.forName("android.content.IIntentReceiver"))
+                .invoke(activityManager, receiverToken);
+        } catch (Exception ignored) { }
     }
 
     public static void main(String[] args) throws Exception {
@@ -55,13 +106,10 @@ public final class AdbWifiEvents {
         IntentFilter events = new IntentFilter();
         events.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
         events.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
-        // On older Android releases the registration overload has no flags.
-        if (Build.VERSION.SDK_INT >= 33)
-            context.registerReceiver(receiver, events, Context.RECEIVER_EXPORTED);
-        else context.registerReceiver(receiver, events);
+        register(context, handler, receiver, events);
         System.out.println("ADB: Wi-Fi event listener registered (no polling)");
         handler.post(apply);
         try { Looper.loop(); }
-        finally { context.unregisterReceiver(receiver); }
+        finally { unregister(); }
     }
 }
