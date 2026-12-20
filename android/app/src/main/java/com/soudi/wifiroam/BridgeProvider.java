@@ -87,6 +87,10 @@ public final class BridgeProvider extends ContentProvider {
     private static boolean validRequest(String value) {
         if (value == null) return false;
 
+        if ("ADB:REFRESH".equals(value) || value.matches("ADB:ENABLE:[01]") ||
+            (value.length() <= 1035 && value.matches("ADB:SELECT:(?:[0-9a-f]{12}(?:,[0-9a-f]{12})*)?")))
+            return true;
+
         if ("CHECK".equals(value) ||
             "LOG".equals(value)) return true;
 
@@ -187,6 +191,8 @@ public final class BridgeProvider extends ContentProvider {
                     p.getString("SCHEDULE_END", "0700"));
                 result.putString("SCHEDULE_DAYS",
                     p.getString("SCHEDULE_DAYS", "1111111"));
+
+                result.putString("ADB_STATE", p.getString("ADB_STATE", "0;;;WAITING"));
 
                 result.putString(
                     "log",
@@ -295,6 +301,15 @@ public final class BridgeProvider extends ContentProvider {
                             System.currentTimeMillis())
                         .commit());
 
+                return result;
+
+            case "publishAdb":
+                if (arg == null || arg.length() > 25000 ||
+                    !arg.matches("[01];(?:[0-9a-f]{12}:[A-Za-z0-9+/=]{1,256}(?:,[0-9a-f]{12}:[A-Za-z0-9+/=]{1,256})*)?;(?:[0-9a-f]{12}:[A-Za-z0-9+/=]{1,256})?;(MANUAL|TRUSTED|BLOCKED|WAITING|ERROR)")) {
+                    result.putBoolean("ok", false);
+                    return result;
+                }
+                result.putBoolean("ok", p.edit().putString("ADB_STATE", arg).commit());
                 return result;
 
             case "publishSchedule":

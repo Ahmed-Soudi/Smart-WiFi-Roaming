@@ -2,6 +2,12 @@
 package com.soudi.wifiroam;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.util.Base64;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.graphics.Typeface;
@@ -33,6 +39,11 @@ public final class MainActivity extends Activity {
     private Switch roaming;
     private Switch reconnect;
     private Switch pauseCharging;
+    private Switch adbEnabled;
+    private Button adbChoose;
+    private Button adbRefresh;
+    private TextView adbSummary;
+    private String adbState = "0;;;WAITING";
     private Switch scheduleEnabled;
     private RadioGroup scheduleMode;
     private RadioButton scheduleOnce;
@@ -173,6 +184,34 @@ public final class MainActivity extends Activity {
                 "Failures can retry at the next check.");
         root.addView(hint);
 
+
+        TextView adbTitle = new TextView(this);
+        adbTitle.setText("Wireless ADB / scrcpy");
+        adbTitle.setTextSize(21);
+        adbTitle.setTypeface(null, Typeface.BOLD);
+        root.addView(adbTitle);
+
+        adbEnabled = new Switch(this);
+        adbEnabled.setText("Manage wireless debugging on trusted Wi-Fi");
+        root.addView(adbEnabled);
+        adbSummary = new TextView(this);
+        adbSummary.setText("Waiting for module...");
+        root.addView(adbSummary);
+
+        adbChoose = new Button(this);
+        adbChoose.setText("Select trusted Wi-Fi access points");
+        root.addView(adbChoose);
+        adbChoose.setOnClickListener(v -> chooseAdbNetworks());
+        adbRefresh = new Button(this);
+        adbRefresh.setText("Refresh current Wi-Fi");
+        root.addView(adbRefresh);
+        adbRefresh.setOnClickListener(v -> enqueue("ADB:REFRESH"));
+        TextView adbHint = new TextView(this);
+        adbHint.setText("Connect to each private network, approve it in Android's Wireless debugging settings, then select it here. ADB follows network changes independently of roaming and charging pause. It uses Android's normal encrypted pairing; no port 5555. Turn automation off to stop managing ADB.");
+        root.addView(adbHint);
+        adbEnabled.setOnCheckedChangeListener((view, checked) -> {
+            if (!loading) enqueue("ADB:ENABLE:" + (checked ? "1" : "0"));
+        });
 
         TextView calendarTitle = new TextView(this);
         calendarTitle.setText("Wi-Fi calendar");
@@ -355,6 +394,78 @@ public final class MainActivity extends Activity {
     }
 
 
+    private static String apName(String entry) {
+        String[] parts = entry.split(":", 2);
+        String id = parts[0];
+        String mac = id.replaceAll("(.{2})(?!$)", "$1:");
+        try {
+            return new String(Base64.decode(parts[1], Base64.DEFAULT),
+                    StandardCharsets.UTF_8) + " (" + mac + ")";
+        } catch (Exception e) {
+            return mac;
+        }
+    }
+
+    private void chooseAdbNetworks() {
+        String[] p = adbState.split(";", -1);
+        if (p.length != 4) return;
+        Map<String, String> entries = new LinkedHashMap<>();
+        LinkedHashSet<String> selected = new LinkedHashSet<>();
+        if (!p[1].isEmpty()) for (String entry : p[1].split(",")) {
+            String id = entry.split(":", 2)[0];
+            entries.put(id, entry);
+            selected.add(id);
+        }
+        final String currentId = p[2].isEmpty() ? "" : p[2].split(":", 2)[0];
+        if (!currentId.isEmpty()) entries.put(currentId, p[2]);
+        if (entries.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("No access point available")
+                .setMessage("Connect to a trusted Wi-Fi network and tap Refresh current Wi-Fi.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] ids = entries.keySet().toArray(new String[0]);
+        String[] labels = new String[ids.length];
+        boolean[] checked = new boolean[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            labels[i] = apName(entries.get(ids[i])) +
+                (ids[i].equals(currentId) ? " • connected" : "");
+            checked[i] = selected.contains(ids[i]);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Trusted access points")
+            .setMultiChoiceItems(labels, checked, (dialog, which, value) -> checked[which] = value)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (dialog, which) -> {
+                StringBuilder payload = new StringBuilder("ADB:SELECT:");
+                boolean first = true;
+                for (int i = 0; i < ids.length; i++) if (checked[i]) {
+                    if (!first) payload.append(',');
+                    payload.append(ids[i]);
+                    first = false;
+                }
+                enqueue(payload.toString());
+            }).show();
+    }
+
+    private void refreshAdb(Bundle state) {
+        adbState = state.getString("ADB_STATE", "0;;;WAITING");
+        String[] p = adbState.split(";", -1);
+        if (p.length != 4) return;
+        adbEnabled.setChecked("1".equals(p[0]));
+        int count = p[1].isEmpty() ? 0 : p[1].split(",").length;
+        String status;
+        switch (p[3]) {
+            case "TRUSTED": status = "Trusted access point: ADB requested ON."; break;
+            case "BLOCKED": status = "Untrusted or disconnected: ADB requested OFF."; break;
+            case "MANUAL": status = "Automation OFF. Android manages ADB normally."; break;
+            case "ERROR": status = "ADB setting could not be changed. Check module log."; break;
+            default: status = "Waiting for Wi-Fi event listener.";
+        }
+        adbSummary.setText("Current: " + (p[2].isEmpty() ? "Not connected" : apName(p[2])) +
+            "\nTrusted access points: " + count + "\n" + status);
+    }
+
     private void markScheduleDirty() {
         if (!loading) {
             scheduleDirty = true;
@@ -460,6 +571,9 @@ public final class MainActivity extends Activity {
                     ? "Connected to root module (app has no root permission)"
                     : "Root module service unavailable");
 
+            adbEnabled.setEnabled(ready);
+            adbChoose.setEnabled(ready);
+            adbRefresh.setEnabled(ready);
             roaming.setEnabled(ready);
             reconnect.setEnabled(ready);
             pauseCharging.setEnabled(ready);
@@ -477,6 +591,7 @@ public final class MainActivity extends Activity {
             if (ready) {
                 loading = true;
                 try {
+                    refreshAdb(state);
                     roaming.setChecked(state.getInt("ENABLED", 1) == 1);
                     reconnect.setChecked(state.getInt("AUTO_RECONNECT", 1) == 1);
                     pauseCharging.setChecked(
@@ -566,6 +681,9 @@ public final class MainActivity extends Activity {
             loading = false;
             connectedBefore = false;
             subtitle.setText("Module bridge unavailable");
+            adbEnabled.setEnabled(false);
+            adbChoose.setEnabled(false);
+            adbRefresh.setEnabled(false);
             roaming.setEnabled(false);
             reconnect.setEnabled(false);
             pauseCharging.setEnabled(false);

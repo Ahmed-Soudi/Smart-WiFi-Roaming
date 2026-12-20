@@ -5,6 +5,7 @@ MODDIR=${0%/*}
 CONF=/data/adb/wifi_smart_roam.conf
 LOG=/data/adb/wifi_smart_roam.log
 URI=content://com.soudi.wifiroam.bridge
+ADB_LAST_STATE=
 
 # A disabled, removed, or uninstalled module must stop initiating work.
 module_is_active() {
@@ -24,6 +25,17 @@ call_bridge() {
 
 report() {
   call_bridge report --arg "$1" >/dev/null
+}
+
+publish_adb() {
+  adb_state="0;;;WAITING"
+  if [ -r /data/adb/wifi_smart_roam.adb.status ]; then
+    IFS= read -r adb_state < /data/adb/wifi_smart_roam.adb.status || adb_state="0;;;WAITING"
+  fi
+  if [ "$adb_state" != "$ADB_LAST_STATE" ]; then
+    adb_reply=$(call_bridge publishAdb --arg "$adb_state")
+    case "$adb_reply" in *ok=true*) ADB_LAST_STATE=$adb_state ;; esac
+  fi
 }
 
 publish() {
@@ -135,6 +147,27 @@ process_command() {
   command=$1
 
   case "$command" in
+    ADB:REFRESH)
+      /system/bin/sh "$MODDIR/adb-policy.sh" apply &&
+        report 'ADB: refreshed current Wi-Fi.' || report 'ADB: refresh failed.'
+      publish_adb
+      ;;
+    ADB:ENABLE:*)
+      case "$command" in ADB:ENABLE:0|ADB:ENABLE:1)
+        /system/bin/sh "$MODDIR/adb-policy.sh" enable "${command##*:}" &&
+          report 'ADB automation setting saved.' || report 'ADB: could not save setting.'
+        publish_adb
+        ;; *) report 'ADB: invalid enable request.' ;; esac
+      ;;
+    ADB:SELECT:*)
+      list=${command#ADB:SELECT:}
+      if /system/bin/sh "$MODDIR/adb-policy.sh" select "$list"; then
+        report 'ADB: trusted access points saved.'
+      else
+        report 'ADB: selection failed. Refresh the current network and retry.'
+      fi
+      publish_adb
+      ;;
     SCHEDULE:*)
       rest=${command#SCHEDULE:}
       previous_ifs=$IFS
@@ -207,6 +240,7 @@ if [ "$1" = daemon ]; then
     done
 
     publish
+    publish_adb
     sleep 2
   done
 fi

@@ -11,4 +11,6 @@ rmdir /data/adb/wifi_smart_roam.lock 2>/dev/null || :
 # concurrent processes acquire separate locks. Linux automatically
 # releases these locks when the processes terminate or at reboot.
 # Keep the companion APK; without the module it reports unavailable.
+MODDIR=${0%/*}
+[ ! -f "$MODDIR/adb-policy.sh" ] || /system/bin/sh "$MODDIR/adb-policy.sh" stop
 exit 0

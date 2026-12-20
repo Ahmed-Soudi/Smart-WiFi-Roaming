@@ -235,6 +235,10 @@ jobs:
           echo 'PASS: one-time date, recurring weekday, midnight, boundary, disabled'
           CALENDAR_TEST
 
+      - name: Test trusted-network ADB policy
+        shell: bash
+        run: bash scripts/test-adb-policy.sh
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -271,12 +275,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/wifi-java" "$RUNNER_TEMP/wifi-dex"
-          javac --release 8 -d "$RUNNER_TEMP/wifi-java" \
-            wifi-helper/WifiConnect.java
+          javac --release 8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/wifi-java" \
+            wifi-helper/WifiConnect.java wifi-helper/AdbWifiEvents.java
           "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 26 \
             --lib "$ANDROID_HOME/platforms/android-35/android.jar" \
             --output "$RUNNER_TEMP/wifi-dex" \
-            "$RUNNER_TEMP/wifi-java/WifiConnect.class"
+            "$RUNNER_TEMP"/wifi-java/*.class
           test -s "$RUNNER_TEMP/wifi-dex/classes.dex"
           mkdir -p bin
           cp "$RUNNER_TEMP/wifi-dex/classes.dex" bin/classes.dex
@@ -351,10 +355,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh bin/classes.dex; do
+          for file in module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh adb-policy.sh install-app.sh uninstall.sh bin/classes.dex; do
             test -s "$file"
           done
-          for script in customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh; do
+          for script in customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh adb-policy.sh install-app.sh uninstall.sh; do
             bash -n "$script"
           done
           grep -qx 'id=wifi_smart_roam' module.prop
@@ -380,15 +384,15 @@ jobs:
             exit 1
           fi
           mkdir -p dist/module
-          cp module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh README.md dist/module/
+          cp module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh adb-policy.sh install-app.sh uninstall.sh README.md dist/module/
           mkdir -p dist/module/bin
           cp bin/classes.dex dist/module/bin/classes.dex
           cp "$APK" dist/module/manager.apk
           chmod 755 dist/module/service.sh dist/module/action.sh \
-                    dist/module/roam.sh dist/module/schedule.sh dist/module/bridge.sh dist/module/install-app.sh dist/module/uninstall.sh
+                    dist/module/roam.sh dist/module/schedule.sh dist/module/bridge.sh dist/module/adb-policy.sh dist/module/install-app.sh dist/module/uninstall.sh
 
           (cd dist/module && zip -q -9 ../Smart-WiFi-Roaming.zip \
-            module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh install-app.sh uninstall.sh README.md manager.apk bin/classes.dex)
+            module.prop customize.sh service.sh action.sh roam.sh schedule.sh bridge.sh adb-policy.sh install-app.sh uninstall.sh README.md manager.apk bin/classes.dex)
 
           unzip -t dist/Smart-WiFi-Roaming.zip
 
@@ -396,7 +400,7 @@ jobs:
           import zipfile
           with zipfile.ZipFile('dist/Smart-WiFi-Roaming.zip') as z:
               required = {'module.prop','customize.sh','service.sh','action.sh',
-                          'roam.sh','schedule.sh','bridge.sh','install-app.sh','uninstall.sh','manager.apk',
+                          'roam.sh','schedule.sh','bridge.sh','adb-policy.sh','install-app.sh','uninstall.sh','manager.apk',
                           'bin/classes.dex'}
               assert required.issubset(z.namelist()), 'Missing module files'
               with z.open('bin/classes.dex') as f:

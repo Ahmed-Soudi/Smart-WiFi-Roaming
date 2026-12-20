@@ -8,6 +8,7 @@ SERVICE_LOCK=/data/adb/wifi_smart_roam.service.flock
 LEGACY_SCAN_LOCK=/data/adb/wifi_smart_roam.lock
 ROAM_PID=
 BRIDGE_PID=
+ADB_PID=
 
 # A disabled, removed, or uninstalled module must stop initiating work.
 module_is_active() {
@@ -34,8 +35,10 @@ fi
 
 cleanup() {
   trap - 0 HUP INT TERM
+  [ -z "$ADB_PID" ] || kill "$ADB_PID" 2>/dev/null
   [ -z "$BRIDGE_PID" ] || kill "$BRIDGE_PID" 2>/dev/null
   [ -z "$ROAM_PID" ] || kill "$ROAM_PID" 2>/dev/null
+  /system/bin/sh "$MODDIR/adb-policy.sh" stop 8>&- >> "$LOG" 2>&1
   exec 8>&-
 }
 
@@ -64,6 +67,13 @@ while [ "$(getprop sys.boot_completed)" != 1 ]; do
 done
 
 module_is_active || exit 0
+
+# Apply once even if Samsung's receiver registration fails. Subsequent
+# changes are handled by Android network broadcasts, not a timer.
+/system/bin/sh "$MODDIR/adb-policy.sh" apply 8>&- >> "$LOG" 2>&1
+CLASSPATH="$MODDIR/bin/classes.dex" /system/bin/app_process -Xhidden-api-policy:disabled \
+  /system/bin AdbWifiEvents "$MODDIR/adb-policy.sh" 8>&- >> "$LOG" 2>&1 &
+ADB_PID=$!
 
 if [ -s "$APK" ]; then
   if [ -f "$MODDIR/.manager-install-pending" ] || \

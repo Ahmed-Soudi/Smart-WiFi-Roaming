@@ -1,6 +1,6 @@
 id=wifi_smart_roam
 name=Smart Wi-Fi Roaming (Module + Rootless App)
-version=2.4-combined-trial24
-versionCode=24
+version=2.5-combined-trial25
+versionCode=25
 author=OpenAI + device owner
-description=Boot auto-reconnect while charging; retains charging pause, Wi-Fi calendar and permanent APK signing.
+description=Trusted-network wireless ADB automation; retains boot reconnect, calendar, charging pause and permanent signing.

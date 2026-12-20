@@ -11,6 +11,17 @@ One KernelSU/Magisk ZIP with a privileged Wi-Fi roaming service, rootless Androi
 4. Open the companion app. It does not need root permission.
 
 
+## Trial 25: Trusted Wi-Fi wireless ADB / scrcpy
+
+The companion has a separate **Wireless ADB / scrcpy** section, disabled by default. No app root permission or extra periodic Wi-Fi queries are required.
+1. Pair your PC using Android's normal Wireless debugging pairing and select **Always allow on this network**.
+2. In Smart Wi-Fi Roaming, select **Refresh current Wi-Fi** if needed, then **Select trusted Wi-Fi access points**. Tick the connected AP and save. Connect to other private APs and repeat to add them. Untick an AP to remove it.
+3. Enable **Manage wireless debugging on trusted Wi-Fi**. The module uses native encrypted ADB only; it never edits authorization keys, enables port 5555, or unlocks Android.
+
+The module attempts to restore ADB on a selected BSSID at boot and when Android broadcasts a Wi-Fi connection/state change; it turns ADB off on unselected or disconnected networks. Network approval and Windows pairing must still be performed normally. The root event listener is separate from roaming, charging pause and the calendar. No Wi-Fi scan or periodic ADB status query has been added. Selections are saved under /data/adb/wifi_smart_roam.adb. The UI shows the current AP and requested policy, not a verified PC connection. Disabling automation turns off wireless debugging once if it was managed. An unknown AP or unavailable BSSID is not trusted.
+
+The receiver uses Android's system context in the rooted helper; verify device-specific behavior after installation, including unlocked, locked, after reboot, approved-network return, and charging-pause states. If the listener fails to register, check the log; the manual Refresh action still applies policy. First unlock after restart, Android trust prompts, mDNS/network isolation and OEM restrictions remain possible. Do not use public networks.
+
 ## Trial 24: Boot-time auto-reconnect works while charging
 
 With **Pause while charging** enabled, the root module now allows the **initial automatic Wi-Fi reconnection on boot**, even when the charger is connected. Once any saved Wi-Fi connects (including an Android-native connection), it restores the normal charging pause, so no ordinary roaming or repeated network switching occurs while charging.

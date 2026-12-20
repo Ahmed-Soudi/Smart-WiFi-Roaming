@@ -1,7 +1,7 @@
 
 #!/system/bin/sh
 
-ui_print '- Smart Wi-Fi Roaming Trial 24: boot reconnect bypasses charging pause'
+ui_print '- Smart Wi-Fi Roaming Trial 25: trusted Wi-Fi wireless ADB automation'
 
 APK="$MODPATH/manager.apk"
 DEX="$MODPATH/bin/classes.dex"
@@ -25,6 +25,8 @@ DEX="$MODPATH/bin/classes.dex"
 
 [ -s "$MODPATH/uninstall.sh" ] ||
   abort '! uninstall.sh is missing from this ZIP'
+
+[ -s "$MODPATH/adb-policy.sh" ] || abort '! adb-policy.sh is missing from this ZIP'
 
 CONF=/data/adb/wifi_smart_roam.conf
 
@@ -50,6 +52,7 @@ chmod 600 "$CONF"
 
 set_perm "$MODPATH/roam.sh" 0 0 0755
 set_perm "$MODPATH/bridge.sh" 0 0 0755
+set_perm "$MODPATH/adb-policy.sh" 0 0 0755
 set_perm "$MODPATH/install-app.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
